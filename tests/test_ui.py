@@ -237,6 +237,36 @@ def test_plan_propage_a_topologie_et_rapports(window):
     assert "192.168.10.0/24" in window.dashboard_view.project_label.text()
 
 
+def test_panneau_explication_ipv4(window, qapp):
+    window.navigate("ipv4")
+    qapp.processEvents()
+    view = window.calculator_ipv4_view
+    panel = view.explanation_panel
+    assert panel.isHidden()  # rien à expliquer tant qu'aucun calcul
+
+    view.input_edit.setText("192.168.1.10/24")
+    view.analyze_button.click()
+    qapp.processEvents()
+    assert not panel.isHidden()
+    assert not panel.text_edit.isVisible()  # replié par défaut
+    panel.toggle_button.click()
+    qapp.processEvents()
+    assert panel.text_edit.isVisible()
+    assert "11111111.11111111" in panel.text_edit.toPlainText()
+
+
+def test_panneau_explication_vlsm(window, qapp):
+    _fill_vlsm(window)
+    qapp.processEvents()
+    panel = window.vlsm_view.explanation_panel
+    assert not panel.isHidden()
+    assert "Ordre de traitement" in panel.text_edit.toPlainText()
+    panel.toggle_button.click()
+    qapp.processEvents()
+    assert panel.text_edit.isVisible()
+    assert "100 équipements + 1 passerelle" in panel.text_edit.toPlainText()
+
+
 def test_parametres_enregistres(window, qapp):
     window.navigate("settings")
     qapp.processEvents()

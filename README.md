@@ -66,6 +66,11 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
 - **Exports** (menu « Exporter ») : rapport PDF, tableau Excel, données CSV,
   configuration Cisco IOS (routeur « router-on-a-stick » + pools DHCP),
   projet JSON portable (export/import), image PNG de la topologie.
+- **Détail des calculs (mode apprentissage)** : dans chaque page, un
+  panneau dépliable « Voir le détail du calcul » montre les étapes
+  effectuées en coulisse — conversion binaire octet par octet, opérations
+  ET/OU sur les masques, puissances de 2, bits empruntés, alignement des
+  blocs VLSM — pour savoir refaire les calculs à la main, sans l'outil.
 - **Aides à la lecture** : carte d'occupation proportionnelle du bloc
   principal, plages DHCP suggérées par sous-réseau, conseils automatiques
   d'optimisation et infobulle « pourquoi ce préfixe ? » sur chaque service.

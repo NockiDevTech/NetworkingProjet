@@ -28,7 +28,9 @@ from core.vlsm import plan_vlsm
 from models.department import Department
 from models.plan import AddressPlan
 from ui import icons
+from core.explain import explain_plan
 from ui.components.address_map import AddressMapWidget
+from ui.components.explanation import ExplanationPanel
 from ui.components.cards import (
     Card,
     StatCard,
@@ -95,6 +97,8 @@ class VLSMView(QWidget):
         self.advice_label.setObjectName("Muted")
         self.advice_label.setWordWrap(True)
         util_card.root.addWidget(self.advice_label)
+        self.explanation_panel = ExplanationPanel()
+        util_card.root.addWidget(self.explanation_panel)
         root.addWidget(util_card)
 
         stats = QHBoxLayout()
@@ -137,6 +141,7 @@ class VLSMView(QWidget):
         resume_card.root.addWidget(self.print_button)
         bottom.addWidget(resume_card, stretch=1)
         root.addLayout(bottom, stretch=1)
+
 
         self._append_row()
         self._reset_initial_state()
@@ -324,6 +329,9 @@ class VLSMView(QWidget):
             return
         self.error.hide()
         self.plan = plan
+        self.explanation_panel.set_text(
+            explain_plan(plan, strategy=strategy, count_gateway=count_gateway)
+        )
         self._fill_table(plan)
         self._fill_stats(plan)
         self.topology_widget.set_subnets(
@@ -371,6 +379,7 @@ class VLSMView(QWidget):
         self.topology_widget.set_subnets([])
         self.address_map.set_plan(None)
         self.advice_label.setText("")
+        self.explanation_panel.set_text(None)
         for label in self.summary_labels:
             label.setText("—")
 

@@ -16,10 +16,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.explain import explain_flsm
 from core.flsm import flsm_by_count, flsm_by_hosts
 from core.validation import ValidationError, parse_network
 from models.plan import AddressPlan, GatewayStrategy
 from ui.components.cards import Card, error_label, format_number, format_percent, icon_label
+from ui.components.explanation import ExplanationPanel
 
 _MODE_COUNT = "Nombre de sous-réseaux"
 _MODE_HOSTS = "Nombre d'hôtes par sous-réseau"
@@ -130,6 +132,9 @@ class SubnettingView(QWidget):
         result_card.root.addWidget(self.stats_label)
         layout.addWidget(result_card, stretch=1)
 
+        self.explanation_panel = ExplanationPanel()
+        layout.addWidget(self.explanation_panel)
+
         self.plan: AddressPlan | None = None
 
     def generate(self) -> None:
@@ -138,7 +143,8 @@ class SubnettingView(QWidget):
             parent = parse_network(self.network_edit.text())
             strategy = GatewayStrategy(self.strategy_combo.currentData())
             value = self.value_spin.value()
-            if self.mode_combo.currentText() == _MODE_HOSTS:
+            mode = "hosts" if self.mode_combo.currentText() == _MODE_HOSTS else "count"
+            if mode == "hosts":
                 plan = flsm_by_hosts(
                     parent,
                     value,
@@ -150,10 +156,20 @@ class SubnettingView(QWidget):
         except ValidationError as error:
             self.error.setText(str(error))
             self.error.show()
+            self.explanation_panel.set_text(None)
             return
         self.error.hide()
         self.plan = plan
         self._fill(plan)
+        self.explanation_panel.set_text(
+            explain_flsm(
+                plan,
+                mode=mode,
+                value=value,
+                strategy=strategy,
+                count_gateway=self.count_checkbox.isChecked(),
+            )
+        )
         self.plan_generated.emit(plan)
 
     def _fill(self, plan: AddressPlan) -> None:

@@ -13,9 +13,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.explain import explain_ipv6
 from core.ipv6 import analyze
 from core.validation import ValidationError
 from ui.components.cards import Card, error_label, format_number, icon_label
+from ui.components.explanation import ExplanationPanel
 
 
 class CalculatorIPv6View(QWidget):
@@ -85,6 +87,9 @@ class CalculatorIPv6View(QWidget):
         result_card.root.addWidget(self.result_table)
         layout.addWidget(result_card, stretch=1)
 
+        self.explanation_panel = ExplanationPanel()
+        layout.addWidget(self.explanation_panel)
+
 
     def analyze(self) -> None:
         """Lance le moteur IPv6 sur la saisie et affiche le résultat."""
@@ -93,6 +98,7 @@ class CalculatorIPv6View(QWidget):
         except ValidationError as error:
             self.error.setText(str(error))
             self.error.show()
+            self.explanation_panel.set_text(None)
             return
         self.error.hide()
         prefix = f"/{details.prefix}"
@@ -109,6 +115,7 @@ class CalculatorIPv6View(QWidget):
             ("Type d'adresse", details.address_type.value),
         ]
         self._fill(rows)
+        self.explanation_panel.set_text(explain_ipv6(details))
 
     def _fill(self, rows: list[tuple[str, str]]) -> None:
         self.result_table.setRowCount(len(rows))

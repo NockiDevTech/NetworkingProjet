@@ -43,7 +43,9 @@ from ui.components.cards import (
     icon_label,
     service_color,
 )
+from core.explain import explain_plan
 from ui.components.address_map import AddressMapWidget
+from ui.components.explanation import ExplanationPanel
 from ui.components.delegates import EditableCellDelegate
 from ui.settings_view import load_defaults
 from ui.vlsm_view import EDITABLE_TEXT, KNOWN_NETWORKS
@@ -269,6 +271,8 @@ class NetworkPlannerView(QWidget):
         self.advice_label.setObjectName("Muted")
         self.advice_label.setWordWrap(True)
         card.root.addWidget(self.advice_label)
+        self.explanation_panel = ExplanationPanel()
+        card.root.addWidget(self.explanation_panel)
         return card
 
     # -- bâtiments -----------------------------------------------------------
@@ -470,6 +474,7 @@ class NetworkPlannerView(QWidget):
         self.results_stats.setText("")
         self.address_map.set_plan(None)
         self.advice_label.setText("")
+        self.explanation_panel.set_text(None)
 
     def _fill_results(self, plan: AddressPlan) -> None:
         table = self.results_table
@@ -514,6 +519,13 @@ class NetworkPlannerView(QWidget):
             f"{format_number(plan.allocated_addresses)}/"
             f"{format_number(plan.parent.num_addresses)} adresses allouées "
             f"({format_percent(plan.utilization)})"
+        )
+        self.explanation_panel.set_text(
+            explain_plan(
+                plan,
+                strategy=self.strategy_combo.currentData(),
+                count_gateway=self.count_checkbox.isChecked(),
+            )
         )
         self.address_map.set_plan(plan)
         self.advice_label.setText(
@@ -607,6 +619,7 @@ class NetworkPlannerView(QWidget):
         self.results_stats.setText("")
         self.advice_label.setText("")
         self.address_map.set_plan(None)
+        self.explanation_panel.set_text(None)
         self.error.hide()
 
     def load_project(self, project: NetworkProject) -> None:
