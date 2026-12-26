@@ -2,9 +2,12 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMessageBox,
+    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -39,6 +42,11 @@ class TopologyView(QWidget):
         texts.addWidget(subtitle)
         header.addLayout(texts)
         header.addStretch(1)
+        self.export_png_button = QPushButton("Exporter en PNG")
+        self.export_png_button.setObjectName("GhostButton")
+        self.export_png_button.setIcon(icons.qicon("upload", "#7FA8D0", 16))
+        self.export_png_button.clicked.connect(self.export_topology_png)
+        header.addWidget(self.export_png_button)
         layout.addLayout(header)
 
         schema_card = Card("Topologie suggérée", "users")
@@ -106,3 +114,22 @@ class TopologyView(QWidget):
                 self.table.setItem(row, column, item)
         self.table.resizeColumnsToContents()
         self.topology_widget.set_subnets(items)
+
+    def export_topology_png(self) -> None:
+        """Enregistre le schéma de topologie en image PNG."""
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exporter la topologie",
+            "topologie.png",
+            "Image PNG (*.png)",
+        )
+        if not path:
+            return
+        if self.topology_widget.grab().save(path):
+            QMessageBox.information(
+                self, "Topologie", f"Image enregistrée :\n{path}"
+            )
+        else:
+            QMessageBox.warning(
+                self, "Topologie", "L'enregistrement de l'image a échoué."
+            )

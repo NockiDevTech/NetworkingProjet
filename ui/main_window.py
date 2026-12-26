@@ -8,11 +8,13 @@ vers le Dashboard, la Topologie et les Rapports.
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QFileDialog,
+    QInputDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -27,12 +29,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from database.connection import connect
+from database.repositories import ProjectRepository
 from models.plan import AddressPlan
+from models.project import NetworkProject
+from services.config_cisco import generate_cisco_config
+from services.export_csv import export_plan_csv
+from services.export_excel import export_plan_excel
+from services.export_pdf import export_plan_pdf
+from services.project_json import load_project_json, save_project_json
 from ui import icons
 from ui.dashboard import DashboardView
 from ui.calculator_ipv4 import CalculatorIPv4View
 from ui.calculator_ipv6 import CalculatorIPv6View
-from ui.network_planner_view import NetworkPlannerView
+from ui.network_planner_view import (
+    NetworkPlannerView,
+    blank_project,
+    template_projects,
+)
 from ui.reports import ReportsView
 from ui.settings_view import SettingsView
 from ui.subnetting_view import SubnettingView
@@ -56,6 +70,12 @@ NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("settings", "Paramètres", "gear"),
 )
 
+TEMPLATE_LABELS = {
+    "petite_entreprise": "Petite entreprise",
+    "ecole": "École",
+    "hotel": "Hôtel",
+}
+
 PAGE_ORDER: tuple[str, ...] = (
     "dashboard",
     "ipv4",
@@ -68,10 +88,7 @@ PAGE_ORDER: tuple[str, ...] = (
     "settings",
 )
 
-PHASE5_MESSAGE = (
-    "La persistance des projets (SQLite) et les exports arriveront "
-    "en Phase 5. Votre plan en cours reste disponible dans l'application."
-)
+SETTINGS = QSettings("NockiDevTech", "IP Architect")
 
 
 def apply_stylesheet() -> None:
@@ -84,8 +101,14 @@ def apply_stylesheet() -> None:
 class MainWindow(QMainWindow):
     """Fenêtre principale : barre latérale, barre supérieure, pages."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, db_path: Path | None = None
+    ) -> None:
         super().__init__(parent)
+        self._db_path = db_path
+        self._conn = connect(db_path)
+        self._repo = ProjectRepository(self._conn)
+        self._current_project: NetworkProject | None = None
         apply_stylesheet()
         self.setWindowTitle(f"IP Architect v{APP_VERSION}")
         self.setWindowIcon(icons.qicon("share", "#2E9BE0", 32))
@@ -103,9 +126,13 @@ class MainWindow(QMainWindow):
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(0)
         right.addWidget(self._top_bar())
-        right.addWidget(self._pages(), stretch=1)
+        right.addWidget(self._pages(db_path), stretch=1)
         main_layout.addLayout(right, stretch=1)
 
+        # Restauration de la session AVANT le branchement des vues : le
+        # projet restauré est chargé dans le Network Planner sans écraser
+        # le plan par défaut du VLSM Planner ni quitter la page initiale.
+        self._init_projects()
         self._wire_views()
         self.navigate("vlsm")
         self._fit_default_size()
@@ -212,8 +239,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(folder)
         self.project_combo = QComboBox()
         self.project_combo.setObjectName("ProjectCombo")
-        self.project_combo.addItem("Réseau Entreprise")
         self.project_combo.setMinimumWidth(180)
+        self.project_combo.currentIndexChanged.connect(self._project_chosen)
         layout.addWidget(self.project_combo)
 
         dot = QLabel()
@@ -225,17 +252,45 @@ class MainWindow(QMainWindow):
         layout.addWidget(local)
         layout.addStretch(1)
 
-        new_button = QPushButton("Nouveau projet")
+        new_button = QToolButton()
         new_button.setObjectName("TopButton")
+        new_button.setText("Nouveau projet")
         new_button.setIcon(icons.qicon("file-text", "#3E9BE0", 18))
-        new_button.clicked.connect(self._new_project)
+        new_button.setMinimumWidth(150)
+        new_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        new_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        new_menu = QMenu(new_button)
+        blank_action = new_menu.addAction("Projet vierge")
+        blank_action.triggered.connect(lambda: self._open_project(blank_project()))
+        for key, label in TEMPLATE_LABELS.items():
+            action = new_menu.addAction(f"Modèle : {label}")
+            action.triggered.connect(
+                lambda _checked=False, k=key: self._open_project(
+                    template_projects()[k]
+                )
+            )
+        new_button.setMenu(new_menu)
         layout.addWidget(new_button)
 
         save_button = QPushButton("Enregistrer")
         save_button.setObjectName("TopButton")
         save_button.setIcon(icons.qicon("save", "#3E9BE0", 18))
-        save_button.clicked.connect(self._phase5)
+        save_button.clicked.connect(self.save_current_project)
         layout.addWidget(save_button)
+
+        duplicate_button = QToolButton()
+        duplicate_button.setObjectName("TopButton")
+        duplicate_button.setIcon(icons.qicon("copy", "#3E9BE0", 18))
+        duplicate_button.setToolTip("Dupliquer le projet courant")
+        duplicate_button.clicked.connect(self._duplicate_current_project)
+        layout.addWidget(duplicate_button)
+
+        delete_button = QToolButton()
+        delete_button.setObjectName("TopButton")
+        delete_button.setIcon(icons.qicon("trash", "#3E9BE0", 18))
+        delete_button.setToolTip("Supprimer le projet courant")
+        delete_button.clicked.connect(self._delete_current_project)
+        layout.addWidget(delete_button)
 
         export_button = QToolButton()
         export_button.setObjectName("TopButton")
@@ -248,16 +303,28 @@ class MainWindow(QMainWindow):
         export_button.setPopupMode(
             QToolButton.ToolButtonPopupMode.InstantPopup
         )
+        self.export_button = export_button
         menu = QMenu(export_button)
-        for label_text in ("Rapport PDF", "Tableau Excel", "Données CSV"):
+        for label_text, handler in (
+            ("Rapport PDF (plan)", self._export_pdf),
+            ("Tableau Excel (plan)", self._export_excel),
+            ("Données CSV (plan)", self._export_csv),
+            ("Configuration Cisco IOS (.txt)", self._export_cisco),
+            ("Projet JSON (archive)", self._export_project_json),
+            ("—", None),
+            ("Ouvrir un projet JSON…", self._import_project_json),
+        ):
             action = menu.addAction(label_text)
-            action.triggered.connect(self._phase5)
+            if handler is not None:
+                action.triggered.connect(handler)
+            else:
+                action.setEnabled(False)
         export_button.setMenu(menu)
         layout.addWidget(export_button)
         return bar
 
     # -- pages ---------------------------------------------------------------
-    def _pages(self) -> QStackedWidget:
+    def _pages(self, db_path: Path | None = None) -> QStackedWidget:
         self.dashboard_view = DashboardView()
         self.calculator_ipv4_view = CalculatorIPv4View()
         self.calculator_ipv6_view = CalculatorIPv6View()
@@ -266,6 +333,7 @@ class MainWindow(QMainWindow):
         self.planner_view = NetworkPlannerView()
         self.topology_view = TopologyView()
         self.reports_view = ReportsView()
+        self.reports_view.set_repository(self._repo)
         self.settings_view = SettingsView()
 
         views = {
@@ -333,20 +401,202 @@ class MainWindow(QMainWindow):
                 return label, icon
         return key, "share"
 
-    # -- actions de la barre supérieure --------------------------------------
-    def _new_project(self) -> None:
-        self.navigate("vlsm")
+    # -- projets : persistance SQLite, session, exports ----------------------
+    def _init_projects(self) -> None:
+        """Amorce la base, remplit le sélecteur et restaure la session."""
+        self._current_id: int | None = None
+        self._combo_ids: list[int] = []
+        self._loading_combo = False
+        self._repo.ensure_seed_project()
+        self._refresh_project_combo()
+        last_id = SETTINGS.value("last_project_id")
+        restore_id = int(last_id) if last_id else None
+        restored = self._repo.get(restore_id) if restore_id else None
+        if restored is None:
+            summaries = self._repo.list_projects()
+            if summaries:
+                restore_id = summaries[0].id
+                restored = self._repo.get(restore_id)
+        if restored is not None:
+            self._open_project(restored, restore_id)
+
+    def _refresh_project_combo(self) -> None:
+        self._loading_combo = True
+        try:
+            self.project_combo.clear()
+            self._combo_ids = []
+            for summary in self._repo.list_projects():
+                self.project_combo.addItem(summary.name)
+                self._combo_ids.append(summary.id)
+            if self._current_id in self._combo_ids:
+                self.project_combo.setCurrentIndex(
+                    self._combo_ids.index(self._current_id)
+                )
+        finally:
+            self._loading_combo = False
+
+    def _project_chosen(self, index: int) -> None:
+        if self._loading_combo or index < 0 or index >= len(self._combo_ids):
+            return
+        project_id = self._combo_ids[index]
+        if project_id == self._current_id:
+            return
+        project = self._repo.get(project_id)
+        if project is not None:
+            self._open_project(project, project_id)
+
+    def _open_project(
+        self, project: NetworkProject, project_id: int | None = None
+    ) -> None:
+        self._current_project = project
+        self._current_id = project_id
+        self.planner_view.load_project(project)
+        self.navigate("planner")
+        if project_id is not None:
+            SETTINGS.setValue("last_project_id", project_id)
+            self._repo.record_history("Ouverture", project.name, project_id)
+        self._refresh_project_combo()
+
+    def save_current_project(self) -> None:
+        """Enregistre le projet édité dans la page Network Planner."""
+        project = self.planner_view.project
+        if project is None:
+            QMessageBox.warning(
+                self, "Enregistrement",
+                "Aucun projet à enregistrer : générez d'abord un plan "
+                "dans le Network Planner.",
+            )
+            return
+        self._current_project = project
+        self._current_id = self._repo.save(project, self._current_id)
+        SETTINGS.setValue("last_project_id", self._current_id)
+        self._repo.record_history("Enregistrement", project.name, self._current_id)
+        self._refresh_project_combo()
         QMessageBox.information(
-            self,
-            "Nouveau projet",
-            "La gestion des projets (création, ouverture, suppression, "
-            "historique) arrive en Phase 4, avec la persistance SQLite "
-            "en Phase 5. Préparez dès maintenant vos besoins dans le "
-            "VLSM Planner.",
+            self, "Enregistrement", f"Projet « {project.name} » enregistré."
         )
 
-    def _phase5(self) -> None:
-        QMessageBox.information(self, "IP Architect", PHASE5_MESSAGE)
+    def _duplicate_current_project(self) -> None:
+        if self._current_id is None:
+            return
+        new_id = self._repo.duplicate(self._current_id)
+        if new_id is not None:
+            project = self._repo.get(new_id)
+            if project is not None:
+                self._open_project(project, new_id)
+
+    def _delete_current_project(self) -> None:
+        if self._current_id is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Supprimer le projet",
+            f"Supprimer définitivement « {self._current_project.name} » ?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._repo.delete(self._current_id)
+        self._current_id = None
+        self._refresh_project_combo()
+        summaries = self._repo.list_projects()
+        if summaries:
+            project = self._repo.get(summaries[0].id)
+            if project is not None:
+                self._open_project(project, summaries[0].id)
+
+    def _ensure_plan(self) -> AddressPlan | None:
+        if self.current_plan is None or not self.current_plan.subnets:
+            QMessageBox.warning(
+                self, "Export",
+                "Aucun plan à exporter : générez d'abord un plan "
+                "(VLSM Planner, Subnetting ou Network Planner).",
+            )
+            return None
+        return self.current_plan
+
+    def _save_dialog(self, default_name: str, filters: str) -> str:
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter", default_name, filters)
+        return path
+
+    def _export_pdf(self) -> None:
+        plan = self._ensure_plan()
+        if plan is None:
+            return
+        path = self._save_dialog("rapport-plan.pdf", "PDF (*.pdf)")
+        if path:
+            export_plan_pdf(plan, path)
+            self._repo.record_history("Export PDF", path, self._current_id)
+
+    def _export_excel(self) -> None:
+        plan = self._ensure_plan()
+        if plan is None:
+            return
+        path = self._save_dialog("plan.xlsx", "Excel (*.xlsx)")
+        if path:
+            export_plan_excel(plan, path)
+            self._repo.record_history("Export Excel", path, self._current_id)
+
+    def _export_csv(self) -> None:
+        plan = self._ensure_plan()
+        if plan is None:
+            return
+        path = self._save_dialog("plan.csv", "CSV (*.csv)")
+        if path:
+            export_plan_csv(plan, path)
+            self._repo.record_history("Export CSV", path, self._current_id)
+
+    def _export_cisco(self) -> None:
+        plan = self._ensure_plan()
+        if plan is None:
+            return
+        project = self.planner_view.project or self._current_project
+        vlans: dict[str, int] = {}
+        dhcp_names: set[str] = set()
+        if project is not None:
+            for department in project.departments:
+                label = (
+                    f"{department.building} — {department.name.strip()}"
+                    if department.building
+                    else department.name.strip()
+                )
+                if department.vlan_id is not None:
+                    vlans[label] = department.vlan_id
+                if department.dhcp:
+                    dhcp_names.add(label)
+        path = self._save_dialog("configuration-cisco.txt", "Texte (*.txt)")
+        if path:
+            config = generate_cisco_config(plan, vlans=vlans, dhcp_names=dhcp_names)
+            Path(path).write_text(config, encoding="utf-8")
+            self._repo.record_history("Export Cisco IOS", path, self._current_id)
+
+    def _export_project_json(self) -> None:
+        project = self.planner_view.project or self._current_project
+        if project is None:
+            QMessageBox.warning(
+                self, "Export JSON",
+                "Aucun projet à exporter : générez d'abord un plan "
+                "dans le Network Planner.",
+            )
+            return
+        path = self._save_dialog("projet.json", "JSON (*.json)")
+        if path:
+            save_project_json(project, path)
+            self._repo.record_history("Export JSON", path, self._current_id)
+
+    def _import_project_json(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Ouvrir un projet JSON", "", "JSON (*.json)"
+        )
+        if not path:
+            return
+        try:
+            project = load_project_json(path)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Import JSON", f"Lecture impossible : {error}")
+            return
+        new_id = self._repo.save(project)
+        self._open_project(project, new_id)
+        self._repo.record_history("Import JSON", path, new_id)
 
     # -- fenêtre ---------------------------------------------------------------
     def resizeEvent(self, event) -> None:  # noqa: N802 (API Qt)

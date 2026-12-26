@@ -6,7 +6,10 @@ délègue la génération à ``core.network_planner``. Le plan produit est
 propagé aux autres vues (Dashboard, Topologie, Rapports).
 """
 
+from ipaddress import IPv4Network
+
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,7 +27,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.advice import plan_advice
 from core.network_planner import generate_plan
+from core.subnetting import dhcp_pool, explain_planned_subnet
 from core.validation import ValidationError, parse_network
 from models.department import Department
 from models.plan import AddressPlan, GatewayStrategy
@@ -38,6 +43,7 @@ from ui.components.cards import (
     icon_label,
     service_color,
 )
+from ui.components.address_map import AddressMapWidget
 from ui.components.delegates import EditableCellDelegate
 from ui.settings_view import load_defaults
 from ui.vlsm_view import EDITABLE_TEXT, KNOWN_NETWORKS
@@ -238,8 +244,8 @@ class NetworkPlannerView(QWidget):
                 "Équipements",
                 "Passerelle",
                 "Sous-réseau attribué",
-                "Masque",
                 "Plage utilisable",
+                "Plage DHCP",
             ]
         )
         self.results_table.verticalHeader().setVisible(False)
@@ -250,14 +256,30 @@ class NetworkPlannerView(QWidget):
             QTableWidget.SelectionMode.NoSelection
         )
         header = self.results_table.horizontalHeader()
-        header.setMinimumSectionSize(110)
-        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
-        for column, width in enumerate((260, 120, 165, 200, 185)):
+        header.setMinimumSectionSize(90)
+        # Tableau dense (6 colonnes) : police locale réduite pour que tout
+        # tienne dans la carte sans défilement horizontal. Une feuille de
+        # style locale est nécessaire : le QSS global (13 px) primerait
+        # sur setFont(). Le masque est redondant avec la notation CIDR ;
+        # il reste dans les exports.
+        self.results_table.setStyleSheet(
+            "QTableWidget { font-size: 11px; }"
+            "QHeaderView::section { font-size: 11px; }"
+        )
+        for column, width in enumerate((235, 105, 125, 175, 250)):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
             self.results_table.setColumnWidth(column, width)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        self.address_map = AddressMapWidget()
+        card.root.addWidget(self.address_map)
         card.root.addWidget(self.results_table)
         self.results_stats = QLabel()
         self.results_stats.setObjectName("Muted")
         card.root.addWidget(self.results_stats)
+        self.advice_label = QLabel()
+        self.advice_label.setObjectName("Muted")
+        self.advice_label.setWordWrap(True)
+        card.root.addWidget(self.advice_label)
         return card
 
     # -- bâtiments -----------------------------------------------------------
@@ -457,28 +479,42 @@ class NetworkPlannerView(QWidget):
         self.plan = None
         self.results_table.setRowCount(0)
         self.results_stats.setText("")
+        self.address_map.set_plan(None)
+        self.advice_label.setText("")
 
     def _fill_results(self, plan: AddressPlan) -> None:
         table = self.results_table
+        dhcp_names = {
+            f"{d.building} — {d.name.strip()}"
+            for d in (self.project.departments if self.project else ())
+            if d.dhcp and d.building
+        }
         table.setRowCount(len(plan.subnets))
         for index, planned in enumerate(plan.subnets):
             table.setRowHeight(index, 35)
             gateway = (
                 str(planned.subnet.gateway) if planned.subnet.gateway else "—"
             )
+            pool = (
+                dhcp_pool(planned.details, planned.subnet.gateway)
+                if planned.subnet.name in dhcp_names
+                else None
+            )
+            dhcp_text = f"{pool[0]} – {pool[1]}" if pool else "—"
             values = [
                 planned.subnet.name,
                 str(planned.requested_hosts),
                 gateway,
                 str(planned.subnet.network),
-                str(planned.details.netmask),
                 f"{planned.details.first_usable} – {planned.details.last_usable}",
+                dhcp_text,
             ]
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if column == 0:
                     item.setIcon(icons.dot_pixmap(service_color(index)))
-                elif column in (1, 2, 3, 4):
+                    item.setToolTip(explain_planned_subnet(planned))
+                elif column in (1, 2, 3, 5):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 table.setItem(index, column, item)
         table.resizeColumnsToContents()
@@ -490,3 +526,151 @@ class NetworkPlannerView(QWidget):
             f"{format_number(plan.parent.num_addresses)} adresses allouées "
             f"({format_percent(plan.utilization)})"
         )
+        self.address_map.set_plan(plan)
+        self.advice_label.setText(
+            "\n".join(f"• {item}" for item in plan_advice(plan))
+        )
+
+    def _fit_results_columns(self) -> None:
+        """Ajuste les colonnes au contenu, puis réduit si le total déborde.
+
+        Appelé à l'affichage et aux redimensionnements (la largeur réelle
+        n'est connue qu'une fois la page visible). Les largeurs plancher,
+        calculées depuis les métriques de la police rendue, garantissent
+        la lisibilité des adresses ; la colonne Service — dont le nom est
+        rappelé dans l'infobulle pédagogique — absorbe l'excédent.
+        """
+        table = self.results_table
+        if table.rowCount() == 0 or not table.isVisible():
+            return
+        available = table.viewport().width()
+        if available <= 0:
+            return
+        table.resizeColumnsToContents()
+        widths = [table.columnWidth(i) for i in range(table.columnCount())]
+        metrics = QFontMetrics(table.font())
+        header_metrics = QFontMetrics(table.horizontalHeader().font())
+
+        def _floor(text: str, extra: int = 0) -> int:
+            return metrics.horizontalAdvance(text) + 16 + extra
+
+        def _header_floor(text: str) -> int:
+            return header_metrics.horizontalAdvance(text) + 20
+
+        floors = [
+            _floor("Service", 19),
+            _header_floor("Équipements"),
+            _floor("255.255.255.255") + 6,
+            _header_floor("Sous-réseau attribué"),
+            max(_floor("Plage utilisable"), int(0.85 * widths[4])),
+            max(_floor("Plage DHCP"), int(0.85 * widths[5])),
+        ]
+        total = sum(widths)
+        # Réduit d'abord les colonnes à en-tête (marge) ; le nom du service
+        # et les plages d'adresses sont préservés en priorité.
+        for column in (1, 2, 3, 4, 5, 0):
+            if total <= available:
+                break
+            reduction = min(widths[column] - floors[column], total - available)
+            if reduction > 0:
+                widths[column] -= reduction
+                total -= reduction
+        for column, width in enumerate(widths):
+            table.setColumnWidth(column, width)
+
+    def showEvent(self, event) -> None:  # noqa: N802 (API Qt)
+        super().showEvent(event)
+        self._fit_results_columns()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (API Qt)
+        super().resizeEvent(event)
+        self._fit_results_columns()
+
+    def load_project(self, project: NetworkProject) -> None:
+        """Charge un projet complet dans la page et génère son plan."""
+        self.company_edit.setText(project.name)
+        self.network_combo.setCurrentText(str(project.network))
+        self.method_combo.setCurrentText(project.method)
+        self.strategy_combo.setCurrentIndex(
+            list(GatewayStrategy).index(project.strategy)
+        )
+        self.count_checkbox.setChecked(project.count_gateway)
+        self.buildings_list.clear()
+        for building in project.buildings:
+            self.buildings_list.addItem(building.name)
+        self.departments_table.setRowCount(0)
+        for department in project.departments:
+            self._append_department_row(
+                department.building or "",
+                department.name,
+                department.host_count,
+                department.vlan_id if department.vlan_id is not None else "",
+                department.dhcp,
+            )
+        if not project.departments:
+            self._append_department_row()
+        self.generate()
+
+
+def blank_project() -> NetworkProject:
+    """Projet vierge proposé par « Nouveau projet »."""
+    return NetworkProject(
+        name="Nouveau projet",
+        network=IPv4Network("192.168.1.0/24"),
+        buildings=(Building("Bâtiment principal"),),
+        departments=(
+            Department("Service", 10, building="Bâtiment principal"),
+        ),
+    )
+
+
+def template_projects() -> dict[str, NetworkProject]:
+    """Modèles de projets prêts à adapter (menu « Nouveau projet »)."""
+    return {
+        "petite_entreprise": NetworkProject(
+            name="Petite entreprise",
+            network=IPv4Network("192.168.1.0/24"),
+            buildings=(Building("Bureau"),),
+            departments=(
+                Department("Accueil", 20, vlan_id=10, dhcp=True, building="Bureau"),
+                Department("Comptabilité", 15, vlan_id=20, building="Bureau"),
+                Department("Atelier", 30, vlan_id=30, dhcp=True, building="Bureau"),
+            ),
+        ),
+        "ecole": NetworkProject(
+            name="École Les Oliviers",
+            network=IPv4Network("10.0.0.0/22"),
+            buildings=(Building("Bâtiment d'enseignement"), Building("Gymnase")),
+            departments=(
+                Department(
+                    "Classes", 120, vlan_id=10, dhcp=True,
+                    building="Bâtiment d'enseignement",
+                ),
+                Department(
+                    "Administration", 25, vlan_id=20,
+                    building="Bâtiment d'enseignement",
+                ),
+                Department("Vestiaires", 40, vlan_id=30, dhcp=True, building="Gymnase"),
+            ),
+        ),
+        "hotel": NetworkProject(
+            name="Hôtel Bellevue",
+            network=IPv4Network("172.16.0.0/23"),
+            buildings=(Building("Bâtiment principal"),),
+            departments=(
+                Department("Réception", 15, vlan_id=10, building="Bâtiment principal"),
+                Department(
+                    "Chambres — étage 1", 80, vlan_id=20, dhcp=True,
+                    building="Bâtiment principal",
+                ),
+                Department(
+                    "Chambres — étage 2", 80, vlan_id=30, dhcp=True,
+                    building="Bâtiment principal",
+                ),
+                Department(
+                    "Restaurant", 30, vlan_id=40, dhcp=True,
+                    building="Bâtiment principal",
+                ),
+            ),
+        ),
+    }

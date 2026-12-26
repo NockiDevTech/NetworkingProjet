@@ -57,7 +57,18 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
 - **Network Planner** : entreprise, bâtiments et départements (VLAN, DHCP),
   génération d'un plan d'adressage global en mode VLSM ou FLSM.
 - **Topologie réseau** : schéma routeur → sous-réseaux du plan en cours.
-- **Rapports** : résumé du plan (exports et impression en Phase 5).
+- **Rapports** : résumé du plan, exports PDF/Excel/CSV, impression du
+  rapport et historique des actions (projets).
+- **Persistance (Phase 5)** : projets enregistrés dans SQLite
+  (`data/ip_architect.db`, 100 % local), restauration de la dernière
+  session, duplication/suppression, modèles de projets (petite entreprise,
+  école, hôtel) et projet d'exemple au premier lancement.
+- **Exports** (menu « Exporter ») : rapport PDF, tableau Excel, données CSV,
+  configuration Cisco IOS (routeur « router-on-a-stick » + pools DHCP),
+  projet JSON portable (export/import), image PNG de la topologie.
+- **Aides à la lecture** : carte d'occupation proportionnelle du bloc
+  principal, plages DHCP suggérées par sous-réseau, conseils automatiques
+  d'optimisation et infobulle « pourquoi ce préfixe ? » sur chaque service.
 - **Paramètres** : passerelle par défaut des planificateurs (QSettings).
 
 La maquette de référence est `Planificateur VLSM IP Architect.png` ;
@@ -73,5 +84,7 @@ le thème dans `assets/styles/app.qss`.
       VLSM Planner conforme à la maquette, topologie)
 - [x] Phase 4 : Network Planner (entreprise, bâtiments, départements,
       VLAN, DHCP, passerelles, génération globale VLSM/FLSM)
-- [ ] Phase 5 : SQLite et exports (PDF, Excel, CSV)
+- [x] Phase 5 : persistance SQLite (projets, historique, session), exports
+      PDF/Excel/CSV, impression, configuration Cisco IOS, JSON, carte
+      d'occupation, conseils d'optimisation, modèles de projets
 - [ ] Phase 6 : finalisation et exécutable Windows

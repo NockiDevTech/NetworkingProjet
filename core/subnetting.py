@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from ipaddress import IPv4Address, IPv4Network, summarize_address_range
 
 from core.ipv4 import calculate
+from models.network import IPv4Details
 from models.plan import AddressPlan, GatewayStrategy, PlannedSubnet
 from models.subnet import Subnet
 
@@ -88,3 +89,38 @@ def make_plan(
     networks = [item.subnet.network for item in subnets]
     check_no_overlap(parent, networks)
     return AddressPlan(method, parent, tuple(subnets), free_blocks(parent, networks))
+
+
+def dhcp_pool(
+    details: IPv4Details, gateway: IPv4Address | None
+) -> tuple[IPv4Address, IPv4Address] | None:
+    """Plage DHCP suggérée : adresses utilisables hors passerelle.
+
+    Avec les stratégies proposées (première/dernière/aucune), la
+    passerelle est toujours en bord de plage ; la plage DHCP est donc
+    la plage utilisable privée de la passerelle. ``None`` si elle est vide.
+    """
+    first, last = details.first_usable, details.last_usable
+    if gateway == first:
+        first = first + 1
+    if gateway == last:
+        last = last - 1
+    if int(first) > int(last):
+        return None
+    return first, last
+
+
+def explain_planned_subnet(planned: PlannedSubnet) -> str:
+    """Explication pédagogique d'un sous-réseau (« pourquoi ce préfixe ? »)."""
+    details = planned.details
+    host_bits = 32 - details.prefix
+    if planned.requested_hosts is None:
+        return (
+            f"« {planned.subnet.name} » : bloc /{details.prefix} "
+            f"({host_bits} bits hôtes, {details.total_addresses} adresses)."
+        )
+    return (
+        f"« {planned.subnet.name} » : {planned.requested_hosts} équipements "
+        f"demandés → {host_bits} bits hôtes → préfixe /{details.prefix} "
+        f"({details.total_addresses} adresses, {details.usable_hosts} utilisables)."
+    )

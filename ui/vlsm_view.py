@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QMessageBox,
     QProgressBar,
     QPushButton,
     QTableWidget,
@@ -21,12 +20,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.advice import plan_advice
 from core.flsm import flsm_for_departments
+from core.subnetting import explain_planned_subnet
 from core.validation import ValidationError, parse_network
 from core.vlsm import plan_vlsm
 from models.department import Department
 from models.plan import AddressPlan
 from ui import icons
+from ui.components.address_map import AddressMapWidget
 from ui.components.cards import (
     Card,
     StatCard,
@@ -39,6 +41,7 @@ from ui.components.cards import (
 )
 from ui.components.delegates import EditableCellDelegate
 from ui.components.topology_widget import TopologyItem, TopologyWidget
+from ui.print_report import print_plan_report
 from ui.settings_view import load_defaults
 
 # Couleur du texte des cellules modifiables (Service, Équipements).
@@ -92,6 +95,12 @@ class VLSMView(QWidget):
         self.util_info = QLabel()
         self.util_info.setObjectName("Muted")
         util_card.root.addWidget(self.util_info)
+        self.address_map = AddressMapWidget()
+        util_card.root.addWidget(self.address_map)
+        self.advice_label = QLabel()
+        self.advice_label.setObjectName("Muted")
+        self.advice_label.setWordWrap(True)
+        util_card.root.addWidget(self.advice_label)
         root.addWidget(util_card)
 
         stats = QHBoxLayout()
@@ -353,6 +362,8 @@ class VLSMView(QWidget):
                 if item:
                     item.setText("")
         self.topology_widget.set_subnets([])
+        self.address_map.set_plan(None)
+        self.advice_label.setText("")
         for label in self.summary_labels:
             label.setText("—")
 
@@ -377,6 +388,7 @@ class VLSMView(QWidget):
                 if column == 0:
                     item.setForeground(EDITABLE_TEXT)
                     item.setIcon(icons.dot_pixmap(service_color(index)))
+                    item.setToolTip(explain_planned_subnet(plan.subnets[index]))
                 elif column == 1:
                     item.setForeground(EDITABLE_TEXT)
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -406,6 +418,10 @@ class VLSMView(QWidget):
         self.hosts_stat.set_value(format_number(total_hosts))
         self.status_card.set_status("Aucun chevauchement", "Plan valide", ok=True)
         self.percent_stat.set_value(percent)
+        self.address_map.set_plan(plan)
+        self.advice_label.setText(
+            "\n".join(f"• {item}" for item in plan_advice(plan))
+        )
 
     def _fill_summary(self, plan: AddressPlan) -> None:
         optimized = (
@@ -423,9 +439,4 @@ class VLSMView(QWidget):
             label.setText(text)
 
     def _print_report(self) -> None:
-        QMessageBox.information(
-            self,
-            "Imprimer le rapport",
-            "L'impression et les exports PDF, Excel et CSV seront "
-            "disponibles en Phase 5 (persistance et exports).",
-        )
+        print_plan_report(self, self.plan)
