@@ -28,7 +28,7 @@ Sans préfixe, il est déduit de la classe (A = /8, B = /16, C = /24, sinon /32)
 ## Avancement
 
 - [x] Phase 1 : fondation, modèles, moteur IPv4, tests
-- [ ] Phase 2 : FLSM, VLSM, validations
+- [x] Phase 2 : FLSM, VLSM, validations
 - [ ] Phase 3 : interface PySide6
 - [ ] Phase 4 : Network Planner
 - [ ] Phase 5 : SQLite et exports

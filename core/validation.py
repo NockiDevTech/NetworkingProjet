@@ -1,11 +1,18 @@
 """Validation des saisies utilisateur."""
 
 import re
-from ipaddress import AddressValueError, IPv4Address
+from collections.abc import Sequence
+from ipaddress import AddressValueError, IPv4Address, IPv4Network
+
+from models.department import Department
 
 
 class ValidationError(ValueError):
     """Saisie invalide ; le message est destiné à l'utilisateur."""
+
+
+class CapacityError(ValidationError):
+    """Le réseau principal est trop petit pour les besoins demandés."""
 
 
 def parse_address(text: str) -> IPv4Address:
@@ -50,3 +57,41 @@ def parse_ipv4_input(text: str) -> tuple[IPv4Address, int | None]:
     address = parse_address(parts[0])
     prefix = parse_prefix(parts[1]) if len(parts) == 2 else None
     return address, prefix
+
+
+def parse_network(text: str) -> IPv4Network:
+    """Analyse un réseau principal ; le préfixe est obligatoire."""
+    address, prefix = parse_ipv4_input(text)
+    if prefix is None:
+        raise ValidationError("Précisez le préfixe du réseau, ex. 192.168.10.0/24.")
+    network = IPv4Network((address, prefix), strict=False)
+    if network.network_address != address:
+        raise ValidationError(
+            f"{address}/{prefix} n'est pas une adresse réseau. "
+            f"Vouliez-vous dire {network} ?"
+        )
+    return network
+
+
+def validate_positive_int(value: int, label: str) -> None:
+    """Refuse tout ce qui n'est pas un entier supérieur ou égal à 1."""
+    if type(value) is not int or value < 1:
+        raise ValidationError(f"{label} doit être un entier positif.")
+
+
+def validate_departments(departments: Sequence[Department]) -> None:
+    """Liste non vide, sans nom ni VLAN en double."""
+    if not departments:
+        raise ValidationError("Ajoutez au moins un département.")
+    names: set[str] = set()
+    vlans: set[int] = set()
+    for department in departments:
+        name = department.name.strip().casefold()
+        if name in names:
+            raise ValidationError(f"Département en double : « {department.name} ».")
+        names.add(name)
+        if department.vlan_id is None:
+            continue
+        if department.vlan_id in vlans:
+            raise ValidationError(f"VLAN en double : {department.vlan_id}.")
+        vlans.add(department.vlan_id)
