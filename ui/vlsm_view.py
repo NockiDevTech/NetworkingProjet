@@ -6,6 +6,7 @@ méthode FLSM est choisie). Aucun calcul réseau n'est fait ici.
 """
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -38,8 +39,12 @@ from ui.components.cards import (
     icon_label,
     service_color,
 )
+from ui.components.delegates import EditableCellDelegate
 from ui.components.topology_widget import TopologyItem, TopologyWidget
 from ui.settings_view import load_defaults
+
+# Couleur du texte des cellules modifiables (Service, Équipements).
+EDITABLE_TEXT = QBrush(QColor("#DCE7F5"))
 
 EXAMPLE_NEEDS: tuple[tuple[str, int], ...] = (
     ("Commercial", 100),
@@ -219,6 +224,9 @@ class VLSMView(QWidget):
         self.needs_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectItems
         )
+        # Éditeur de cellule lisible : sans ce délégué, le padding du QSS
+        # global tronque le texte pendant la saisie (voir delegates.py).
+        self.needs_table.setItemDelegate(EditableCellDelegate(self.needs_table))
         first_header = self.needs_table.horizontalHeaderItem(0)
         if first_header is not None:
             first_header.setTextAlignment(
@@ -244,9 +252,11 @@ class VLSMView(QWidget):
         table.insertRow(row)
         table.setRowHeight(row, 35)
         name_item = QTableWidgetItem(name)
+        name_item.setForeground(EDITABLE_TEXT)
         name_item.setIcon(icons.dot_pixmap(service_color(row)))
         table.setItem(row, 0, name_item)
         hosts_item = QTableWidgetItem(hosts)
+        hosts_item.setForeground(EDITABLE_TEXT)
         hosts_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         table.setItem(row, 1, hosts_item)
         for column in range(2, 6):
@@ -390,8 +400,10 @@ class VLSMView(QWidget):
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if column == 0:
+                    item.setForeground(EDITABLE_TEXT)
                     item.setIcon(icons.dot_pixmap(service_color(index)))
                 elif column == 1:
+                    item.setForeground(EDITABLE_TEXT)
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 elif column in (2, 3, 4):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

@@ -215,3 +215,44 @@ def test_parametres_enregistres(window, qapp):
         assert view.saved_label.isVisible()
     finally:
         save_defaults(*before)
+
+
+def test_editeur_cellule_lisible(window, qapp):
+    """Pendant l'édition d'une cellule, le texte doit rester entièrement visible.
+
+    Régression : le padding vertical du QSS global des QLineEdit tronquait
+    le texte dans l'éditeur de cellule (nom du service et équipements
+    illisibles pendant la saisie, corrects après validation).
+    """
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLineEdit
+
+    from ui.components.delegates import EditableCellDelegate
+
+    view = window.vlsm_view
+    table = view.needs_table
+    assert isinstance(table.itemDelegate(), EditableCellDelegate)
+
+    for column, expected_old, new_text in (
+        (0, "Commercial", "Direction"),
+        (1, "100", "120"),
+    ):
+        table.editItem(table.item(0, column))
+        qapp.processEvents()
+        editor = qapp.focusWidget()
+        assert isinstance(editor, QLineEdit)
+        assert editor.text() == expected_old
+        # L'éditeur occupe (presque) toute la hauteur de la ligne...
+        assert editor.height() >= table.rowHeight(0) - 4
+        # ...avec un texte blanc sur fond bleu nuit et un padding minimal.
+        palette = editor.palette()
+        assert palette.color(QPalette.ColorRole.Text) == QColor("#FFFFFF")
+        assert palette.color(QPalette.ColorRole.Base) == QColor("#0B1D37")
+        assert "padding: 1px 8px" in editor.styleSheet()
+        # La frappe puis Entrée valident la cellule.
+        QTest.keyClicks(editor, new_text)
+        QTest.keyClick(editor, Qt.Key.Key_Return)
+        qapp.processEvents()
+        assert table.item(0, column).text() == new_text
