@@ -21,13 +21,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.flsm import flsm_by_count, flsm_by_hosts
-from core.subnetting import make_plan, required_addresses
-from core.validation import CapacityError, ValidationError, parse_network
+from core.flsm import flsm_for_departments
+from core.validation import ValidationError, parse_network
 from core.vlsm import plan_vlsm
 from models.department import Department
-from models.plan import AddressPlan, PlannedSubnet
-from models.subnet import Subnet
+from models.plan import AddressPlan
 from ui import icons
 from ui.components.cards import (
     Card,
@@ -309,7 +307,9 @@ class VLSMView(QWidget):
             departments = self._read_needs()
             strategy, count_gateway = load_defaults()
             if self.method_combo.currentText() == "FLSM":
-                plan = self._plan_flsm(parent, departments, strategy, count_gateway)
+                plan = flsm_for_departments(
+                    parent, departments, strategy, count_gateway=count_gateway
+                )
             else:
                 plan = plan_vlsm(
                     parent, departments, strategy, count_gateway=count_gateway
@@ -334,31 +334,6 @@ class VLSMView(QWidget):
         )
         self._fill_summary(plan)
         self.plan_generated.emit(plan)
-
-    @staticmethod
-    def _plan_flsm(parent, departments, strategy, count_gateway) -> AddressPlan:
-        """FLSM : mêmes blocs pour tous, dans l'ordre de saisie."""
-        required = required_addresses(
-            max(d.host_count for d in departments), strategy, count_gateway
-        )
-        base = flsm_by_hosts(parent, max(d.host_count for d in departments), strategy, count_gateway)
-        if len(base.subnets) < len(departments):
-            base = flsm_by_count(parent, len(departments), strategy)
-            if base.subnets[0].details.usable_hosts < required:
-                raise CapacityError(
-                    f"Impossible de créer {len(departments)} sous-réseaux FLSM "
-                    f"assez grands pour {max(d.host_count for d in departments)} "
-                    f"équipements dans {parent}."
-                )
-        remapped = [
-            PlannedSubnet(
-                Subnet(department.name, item.subnet.network, item.subnet.gateway),
-                item.details,
-                department.host_count,
-            )
-            for department, item in zip(departments, base.subnets)
-        ]
-        return make_plan("FLSM", parent, remapped)
 
     def _show_error(self, message: str) -> None:
         self.error.setText(message)

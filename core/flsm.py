@@ -1,5 +1,6 @@
 """Découpage FLSM : des sous-réseaux tous de la même taille."""
 
+from collections.abc import Sequence
 from ipaddress import IPv4Network
 
 from core.subnetting import (
@@ -9,8 +10,14 @@ from core.subnetting import (
     prefix_for_hosts,
     required_addresses,
 )
-from core.validation import CapacityError, validate_positive_int
-from models.plan import AddressPlan, GatewayStrategy
+from core.validation import (
+    CapacityError,
+    validate_departments,
+    validate_positive_int,
+)
+from models.department import Department
+from models.plan import AddressPlan, GatewayStrategy, PlannedSubnet
+from models.subnet import Subnet
 
 # Au-delà, le calcul figerait l'interface et le tableau serait illisible.
 MAX_SUBNETS = 65_536
@@ -46,6 +53,41 @@ def flsm_by_hosts(
             f"{parent} est trop petit pour {hosts} équipements par sous-réseau."
         )
     return _split(parent, prefix, strategy, hosts)
+
+
+def flsm_for_departments(
+    parent: IPv4Network,
+    departments: Sequence[Department],
+    strategy: GatewayStrategy = GatewayStrategy.FIRST,
+    count_gateway: bool = True,
+) -> AddressPlan:
+    """FLSM nommé : un bloc identique par département, dans l'ordre donné.
+
+    La taille est celle du plus gros besoin ; si le réseau ne contient
+    pas assez de blocs, le nombre de sous-réseaux est porté à la
+    puissance de 2 supérieure — à condition qu'ils restent assez
+    grands pour le plus gros besoin.
+    """
+    validate_departments(departments)
+    biggest = max(d.host_count for d in departments)
+    required = required_addresses(biggest, strategy, count_gateway)
+    base = flsm_by_hosts(parent, biggest, strategy, count_gateway)
+    if len(base.subnets) < len(departments):
+        base = flsm_by_count(parent, len(departments), strategy)
+        if base.subnets[0].details.usable_hosts < required:
+            raise CapacityError(
+                f"Impossible de créer {len(departments)} sous-réseaux FLSM "
+                f"assez grands pour {biggest} équipements dans {parent}."
+            )
+    remapped = [
+        PlannedSubnet(
+            Subnet(department.name, item.subnet.network, item.subnet.gateway),
+            item.details,
+            department.host_count,
+        )
+        for department, item in zip(departments, base.subnets)
+    ]
+    return make_plan("FLSM", parent, remapped)
 
 
 def _split(

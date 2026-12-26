@@ -432,3 +432,29 @@ QLabel#ToolCardTitle {
     font-size: 15px;
     font-weight: 700;
 }
+
+/* ---------- Liste des bâtiments (Network Planner) ---------- */
+
+QListWidget {
+    background-color: #0B1D37;
+    border: 1px solid #22436B;
+    border-radius: 10px;
+    padding: 6px;
+    outline: none;
+    font-size: 14px;
+}
+
+QListWidget::item {
+    padding: 7px 10px;
+    border-radius: 6px;
+    color: #DCE7F5;
+}
+
+QListWidget::item:hover {
+    background-color: #13294A;
+}
+
+QListWidget::item:selected {
+    background-color: #1B4F8A;
+    color: #FFFFFF;
+}

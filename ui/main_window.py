@@ -32,6 +32,7 @@ from ui import icons
 from ui.dashboard import DashboardView
 from ui.calculator_ipv4 import CalculatorIPv4View
 from ui.calculator_ipv6 import CalculatorIPv6View
+from ui.network_planner_view import NetworkPlannerView
 from ui.reports import ReportsView
 from ui.settings_view import SettingsView
 from ui.subnetting_view import SubnettingView
@@ -49,6 +50,7 @@ NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("ipv4", "Calculateur IPv4", "calculator"),
     ("subnetting", "Subnetting", "layers"),
     ("vlsm", "VLSM Planner", "share"),
+    ("planner", "Network Planner", "building"),
     ("topology", "Topologie", "topology"),
     ("reports", "Rapports", "file-text"),
     ("settings", "Paramètres", "gear"),
@@ -60,6 +62,7 @@ PAGE_ORDER: tuple[str, ...] = (
     "ipv6",
     "subnetting",
     "vlsm",
+    "planner",
     "topology",
     "reports",
     "settings",
@@ -145,7 +148,7 @@ class MainWindow(QMainWindow):
             button = QPushButton(label)
             button.setObjectName("NavButton")
             button.setCheckable(True)
-            button.setMinimumHeight(48)
+            button.setMinimumHeight(44)
             button.setIcon(icons.qicon(icon, "#6FA8DC", 22))
             button.setIconSize(icons.pixmap(icon, 22).size())
             button.clicked.connect(lambda _checked=False, k=key: self.navigate(k))
@@ -190,6 +193,7 @@ class MainWindow(QMainWindow):
             icons.pixmap("waves", 220, "#1B5FA8").scaled(220, 52)
         )
         waves.setFixedHeight(52)
+        self._conseil_waves = waves
         layout.addWidget(waves)
         return card
 
@@ -259,6 +263,7 @@ class MainWindow(QMainWindow):
         self.calculator_ipv6_view = CalculatorIPv6View()
         self.subnetting_view = SubnettingView()
         self.vlsm_view = VLSMView()
+        self.planner_view = NetworkPlannerView()
         self.topology_view = TopologyView()
         self.reports_view = ReportsView()
         self.settings_view = SettingsView()
@@ -269,6 +274,7 @@ class MainWindow(QMainWindow):
             "ipv6": self.calculator_ipv6_view,
             "subnetting": self.subnetting_view,
             "vlsm": self.vlsm_view,
+            "planner": self.planner_view,
             "topology": self.topology_view,
             "reports": self.reports_view,
             "settings": self.settings_view,
@@ -295,6 +301,7 @@ class MainWindow(QMainWindow):
             lambda: self.navigate("ipv4")
         )
         self.vlsm_view.plan_generated.connect(self._on_plan)
+        self.planner_view.plan_generated.connect(self._on_plan)
         self.subnetting_view.plan_generated.connect(self._on_plan)
         if self.vlsm_view.plan is not None:
             self._on_plan(self.vlsm_view.plan)
@@ -347,7 +354,10 @@ class MainWindow(QMainWindow):
         card = getattr(self, "_conseil", None)
         if card is not None:
             height = event.size().height()
-            card.setMinimumHeight(208 if height >= 950 else 168 if height >= 850 else 132)
+            card.setMinimumHeight(208 if height >= 950 else 168 if height >= 850 else 118)
+            waves = getattr(self, "_conseil_waves", None)
+            if waves is not None:
+                waves.setVisible(height >= 850)
 
     def _fit_default_size(self) -> None:
         screen = QApplication.primaryScreen()

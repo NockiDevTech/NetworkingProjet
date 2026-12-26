@@ -49,6 +49,7 @@ def test_barre_laterale_conforme_a_la_maquette(window):
         "Calculateur IPv4",
         "Subnetting",
         "VLSM Planner",
+        "Network Planner",
         "Topologie",
         "Rapports",
         "Paramètres",
@@ -256,3 +257,69 @@ def test_editeur_cellule_lisible(window, qapp):
         QTest.keyClick(editor, Qt.Key.Key_Return)
         qapp.processEvents()
         assert table.item(0, column).text() == new_text
+
+
+def test_network_planner_plan_initial(window, qapp):
+    from PySide6.QtCore import Qt
+
+    view = window.planner_view
+    assert view.results_table.rowCount() == 4
+    assert view._building_names() == ["Bâtiment A", "Bâtiment B"]
+    assert view.departments_table.rowCount() == 4
+    dhcp_item = view.departments_table.item(0, 4)
+    assert dhcp_item.checkState() == Qt.CheckState.Checked
+
+    view.generate_button.click()
+    qapp.processEvents()
+    plan = window.current_plan
+    assert plan is not None and plan.method == "VLSM"
+    assert [s.subnet.name for s in plan.subnets] == [
+        "Bâtiment A — Commercial",
+        "Bâtiment A — Administration",
+        "Bâtiment B — Informatique",
+        "Bâtiment B — Serveurs",
+    ]
+    assert _table_text(view.results_table, 0, 0) == "Bâtiment A — Commercial"
+    assert _table_text(view.results_table, 3, 3) == "192.168.10.224/28"
+    assert "185 équipements" in view.results_stats.text()
+    assert window.topology_view.table.rowCount() == 4
+
+
+def test_network_planner_ajout_batiment(window):
+    view = window.planner_view
+    assert view.add_building("Bâtiment C")
+    assert not view.add_building("bâtiment c")
+    assert not view.add_building("   ")
+    assert view._building_names() == ["Bâtiment A", "Bâtiment B", "Bâtiment C"]
+    combo = view.departments_table.cellWidget(0, 0)
+    assert combo.itemText(combo.count() - 1) == "Bâtiment C"
+
+
+def test_network_planner_flsm(window):
+    view = window.planner_view
+    view.network_combo.setCurrentText("192.168.10.0/23")
+    view.method_combo.setCurrentText("FLSM")
+    view.generate_button.click()
+    assert not view.error.isVisible()
+    assert window.current_plan.method == "FLSM"
+    assert {s.subnet.network.prefixlen for s in window.current_plan.subnets} == {25}
+
+
+def test_network_planner_erreur_equipements(window, qapp):
+    window.navigate("planner")
+    qapp.processEvents()
+    view = window.planner_view
+    view.departments_table.item(0, 2).setText("abc")
+    view.generate_button.click()
+    qapp.processEvents()
+    assert view.error.isVisible()
+    assert "invalide pour « Commercial »" in view.error.text()
+    assert view.results_table.rowCount() == 0
+
+
+def test_network_planner_ajout_retrait_departement(window):
+    view = window.planner_view
+    view.add_department_button.click()
+    assert view.departments_table.rowCount() == 5
+    view.remove_department_button.click()
+    assert view.departments_table.rowCount() == 4

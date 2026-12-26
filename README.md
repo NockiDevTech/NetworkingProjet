@@ -54,6 +54,8 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
 - **VLSM Planner** : besoins par service, génération sans chevauchement,
   passerelles (première/dernière/aucune, comptées en supplément ou non),
   jauge d'utilisation et statistiques réelles.
+- **Network Planner** : entreprise, bâtiments et départements (VLAN, DHCP),
+  génération d'un plan d'adressage global en mode VLSM ou FLSM.
 - **Topologie réseau** : schéma routeur → sous-réseaux du plan en cours.
 - **Rapports** : résumé du plan (exports et impression en Phase 5).
 - **Paramètres** : passerelle par défaut des planificateurs (QSettings).
@@ -69,6 +71,7 @@ le thème dans `assets/styles/app.qss`.
 - [x] Phase 2 : FLSM, VLSM, validations
 - [x] Phase 3 : interface PySide6 (fenêtre, navigation, pages de calcul,
       VLSM Planner conforme à la maquette, topologie)
-- [ ] Phase 4 : Network Planner (projets, bâtiments, départements, VLAN)
+- [x] Phase 4 : Network Planner (entreprise, bâtiments, départements,
+      VLAN, DHCP, passerelles, génération globale VLSM/FLSM)
 - [ ] Phase 5 : SQLite et exports (PDF, Excel, CSV)
 - [ ] Phase 6 : finalisation et exécutable Windows
