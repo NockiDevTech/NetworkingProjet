@@ -57,6 +57,11 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
 - **Network Planner** : entreprise, bâtiments et départements (VLAN, DHCP),
   génération d'un plan d'adressage global en mode VLSM ou FLSM.
 - **Topologie réseau** : schéma routeur → sous-réseaux du plan en cours.
+- **Concepteur de topologie** : canevas libre — palette routeurs, switches,
+  serveurs et clients, déplacement libre, liens à la souris, interfaces
+  associées à un VLAN et une adresse IP (avec le réseau correspondant et le
+  sous-réseau du plan). Le schéma est sauvegardé avec le projet dans SQLite
+  et exportable en PNG/SVG.
 - **Rapports** : résumé du plan, exports PDF/Excel/CSV, impression du
   rapport et historique des actions (projets).
 - **Persistance (Phase 5)** : projets enregistrés dans SQLite
@@ -93,4 +98,9 @@ le thème dans `assets/styles/app.qss`.
       PDF/Excel/CSV, impression, configuration Cisco IOS, JSON, carte
       d'occupation, conseils d'optimisation ; démarrage à vide (aucune
       donnée fictive préchargée)
+- [x] Concepteur de topologie : équipements et liens dessinés librement,
+      interfaces VLAN/IP, schéma persisté avec le projet, exports PNG/SVG
+- [ ] Planificateur de routage : routes connectées déduites des interfaces,
+      routes statiques et route par défaut, vérification inter-VLAN,
+      configuration Cisco
 - [ ] Phase 6 : finalisation et exécutable Windows

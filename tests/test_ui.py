@@ -68,6 +68,7 @@ def test_barre_laterale_conforme_a_la_maquette(window):
         "VLSM Planner",
         "Network Planner",
         "Topologie",
+        "Concepteur",
         "Rapports",
         "Paramètres",
     ]
@@ -395,3 +396,99 @@ def test_network_planner_ajout_retrait_departement(window):
     assert view.departments_table.rowCount() == 5
     view.remove_department_button.click()
     assert view.departments_table.rowCount() == 4
+
+
+# -- Concepteur de topologie ------------------------------------------------------
+
+
+def _fresh_designer(window):
+    """Page Concepteur neuve : topologie autonome vidée puis rechargée."""
+    from models.topology import Topology
+
+    window._repo.save_topology(None, Topology().to_dict())
+    window.navigate("designer")
+    page = window.designer_view
+    page.load_for_project(None)
+    return page
+
+
+def test_designer_add_connect_properties(window):
+    from models.topology import DeviceKind
+
+    page = _fresh_designer(window)
+    assert page.topology().devices == []
+    router = page.add_device(DeviceKind.ROUTER)
+    switch = page.add_device(DeviceKind.SWITCH)
+    assert len(page.topology().devices) == 2
+    assert page.topology().device(router).name == "Routeur"
+    assert page.topology().device(switch).name == "Switch"
+
+    page.connect_devices(router, switch)
+    assert len(page.topology().links()) == 1
+
+    # VLAN + IP via le panneau de propriétés du routeur
+    page.select_device(router)
+    table = page._ifaces_table
+    assert table.rowCount() == 2
+    table.cellWidget(0, 1).setValue(10)
+    ip_edit = table.cellWidget(0, 2)
+    ip_edit.setText("192.168.10.1/25")
+    ip_edit.editingFinished.emit()
+    iface = page.topology().device(router).interfaces[0]
+    assert iface.vlan_id == 10
+    assert iface.ip == "192.168.10.1/25"
+    assert "192.168.10.0/25" in page._ip_hint.text()
+
+    # Persistance autonome
+    saved = window._repo.load_topology(None)
+    assert {d["name"] for d in saved["devices"]} == {"Routeur", "Switch"}
+
+    # IP invalide : rejetée, l'ancienne valeur est conservée
+    page.select_device(router)
+    ip_edit = page._ifaces_table.cellWidget(0, 2)
+    ip_edit.setText("nimp")
+    ip_edit.editingFinished.emit()
+    assert page.topology().device(router).interfaces[0].ip == "192.168.10.1/25"
+
+
+def test_designer_plan_hint(window):
+    from ipaddress import IPv4Network
+
+    from core.vlsm import plan_vlsm
+    from models.department import Department
+    from models.topology import DeviceKind
+
+    page = _fresh_designer(window)
+    client = page.add_device(DeviceKind.CLIENT)
+    page.select_device(client)
+    ip_edit = page._ifaces_table.cellWidget(0, 2)
+    ip_edit.setText("192.168.10.5/25")
+    ip_edit.editingFinished.emit()
+    assert "192.168.10.0/25" in page._ip_hint.text()
+
+    plan = plan_vlsm(IPv4Network("192.168.10.0/24"), [Department("Compta", 50)])
+    page.set_plan(plan)
+    assert "Compta" in page._ip_hint.text()
+
+
+def test_designer_link_mode_and_delete(window):
+    from models.topology import DeviceKind
+
+    page = _fresh_designer(window)
+    a = page.add_device(DeviceKind.ROUTER)
+    b = page.add_device(DeviceKind.CLIENT)
+    page.connect_devices(a, b)
+    assert len(page.topology().links()) == 1
+
+    page.select_device(b)
+    page.delete_selected()
+    assert len(page.topology().devices) == 1
+    assert page.topology().links() == []
+
+    # Mode liaison : deux clics relient deux équipements
+    c = page.add_device(DeviceKind.SERVER)
+    page._link_button.setChecked(True)
+    page._on_link_click(page._items[a])
+    page._on_link_click(page._items[c])
+    assert len(page.topology().links()) == 1
+    page._link_button.setChecked(False)

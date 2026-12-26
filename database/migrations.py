@@ -2,7 +2,7 @@
 
 import sqlite3
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS departments (
     dhcp INTEGER NOT NULL DEFAULT 0,
     position INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS topologies (
+    project_id INTEGER UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
@@ -52,4 +57,6 @@ def init_schema(conn: sqlite3.Connection) -> None:
         conn.execute(
             "INSERT INTO schema_version(version) VALUES (?)", (SCHEMA_VERSION,)
         )
-        conn.commit()
+    elif row[0] < SCHEMA_VERSION:
+        conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
+    conn.commit()

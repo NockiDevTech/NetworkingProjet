@@ -21,6 +21,7 @@ TOOLS: tuple[tuple[str, str, str, str], ...] = (
     ("subnetting", "layers", "Subnetting (FLSM)", "Sous-réseaux de taille identique."),
     ("vlsm", "share", "VLSM Planner", "Un bloc adapté à chaque service."),
     ("topology", "topology", "Topologie réseau", "Le schéma du plan en cours."),
+    ("designer", "topology", "Concepteur de topologie", "Dessinez et reliez vos équipements."),
     ("reports", "file-text", "Rapports", "Résumé et exports du plan."),
 )
 

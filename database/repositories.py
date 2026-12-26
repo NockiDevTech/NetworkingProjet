@@ -1,5 +1,6 @@
 """Dépôt des projets réseau : persistance SQLite des projets (Phase 5)."""
 
+import json
 import sqlite3
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -171,6 +172,49 @@ class ProjectRepository:
                 (project_id, limit),
             ).fetchall()
         return [HistoryEntry(**dict(row)) for row in rows]
+
+    # -- topologies (concepteur de schéma) -------------------------------------
+
+    def load_topology(self, project_id: int | None) -> dict | None:
+        """Données du schéma du projet (ou du schéma autonome si None)."""
+        if project_id is None:
+            row = self._conn.execute(
+                "SELECT data FROM topologies WHERE project_id IS NULL"
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT data FROM topologies WHERE project_id = ?", (project_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["data"])
+
+    def save_topology(self, project_id: int | None, data: dict) -> None:
+        """Enregistre (remplace) le schéma du projet ou le schéma autonome."""
+        with self._conn:
+            if project_id is None:
+                self._conn.execute(
+                    "DELETE FROM topologies WHERE project_id IS NULL"
+                )
+            else:
+                self._conn.execute(
+                    "DELETE FROM topologies WHERE project_id = ?", (project_id,)
+                )
+            self._conn.execute(
+                "INSERT INTO topologies(project_id, data, updated_at) "
+                "VALUES (?, ?, ?)",
+                (project_id, json.dumps(data, ensure_ascii=False), _now()),
+            )
+
+    def adopt_topology(self, project_id: int) -> bool:
+        """Rattache le schéma autonome au projet nouvellement créé."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE topologies SET project_id = ?, updated_at = ? "
+                "WHERE project_id IS NULL",
+                (project_id, _now()),
+            )
+        return cursor.rowcount > 0
 
     def _exists(self, project_id: int) -> bool:
         return (

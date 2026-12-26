@@ -47,6 +47,7 @@ from ui.reports import ReportsView
 from ui.settings_view import SettingsView
 from ui.subnetting_view import SubnettingView
 from ui.topology import TopologyView
+from ui.topology_designer_view import TopologyDesignerView
 from ui.vlsm_view import VLSMView
 
 APP_VERSION = "1.0.0"
@@ -62,6 +63,7 @@ NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("vlsm", "VLSM Planner", "share"),
     ("planner", "Network Planner", "building"),
     ("topology", "Topologie", "topology"),
+    ("designer", "Concepteur", "topology"),
     ("reports", "Rapports", "file-text"),
     ("settings", "Paramètres", "gear"),
 )
@@ -74,6 +76,7 @@ PAGE_ORDER: tuple[str, ...] = (
     "vlsm",
     "planner",
     "topology",
+    "designer",
     "reports",
     "settings",
 )
@@ -308,6 +311,8 @@ class MainWindow(QMainWindow):
         self.vlsm_view = VLSMView()
         self.planner_view = NetworkPlannerView()
         self.topology_view = TopologyView()
+        self.designer_view = TopologyDesignerView()
+        self.designer_view.set_repository(self._repo)
         self.reports_view = ReportsView()
         self.reports_view.set_repository(self._repo)
         self.settings_view = SettingsView()
@@ -320,6 +325,7 @@ class MainWindow(QMainWindow):
             "vlsm": self.vlsm_view,
             "planner": self.planner_view,
             "topology": self.topology_view,
+            "designer": self.designer_view,
             "reports": self.reports_view,
             "settings": self.settings_view,
         }
@@ -355,6 +361,7 @@ class MainWindow(QMainWindow):
         self.current_plan = plan
         self.dashboard_view.set_plan(plan)
         self.topology_view.set_plan(plan)
+        self.designer_view.set_plan(plan)
         self.reports_view.set_plan(plan)
 
     # -- navigation ----------------------------------------------------------
@@ -429,6 +436,7 @@ class MainWindow(QMainWindow):
         self._current_project = None
         self._current_id = None
         self.planner_view.reset_empty()
+        self.designer_view.load_for_project(None)
         self._refresh_project_combo()
         self.navigate("planner")
 
@@ -438,6 +446,7 @@ class MainWindow(QMainWindow):
         self._current_project = project
         self._current_id = project_id
         self.planner_view.load_project(project)
+        self.designer_view.load_for_project(project_id)
         self.navigate("planner")
         if project_id is not None:
             SETTINGS.setValue("last_project_id", project_id)
@@ -456,6 +465,7 @@ class MainWindow(QMainWindow):
             return
         self._current_project = project
         self._current_id = self._repo.save(project, self._current_id)
+        self.designer_view.adopt_project(self._current_id)
         SETTINGS.setValue("last_project_id", self._current_id)
         self._repo.record_history("Enregistrement", project.name, self._current_id)
         self._refresh_project_combo()
@@ -493,6 +503,7 @@ class MainWindow(QMainWindow):
         else:
             self._current_project = None
             self.planner_view.reset_empty()
+            self.designer_view.load_for_project(None)
             self._refresh_project_combo()
 
     def _ensure_plan(self) -> AddressPlan | None:
