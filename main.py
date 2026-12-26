@@ -1,6 +1,10 @@
 """Point d'entrée d'IP Architect.
 
-Phase 1 : calculateur IPv4 en console. L'interface PySide6 arrive en phase 3.
+- ``python main.py`` : lance l'interface graphique (Phase 3).
+- ``python main.py 192.168.1.10/24`` : analyse IPv4 en console.
+
+Si PySide6 n'est pas installé, le lancement graphique retombe sur le
+calculateur console interactif.
 """
 
 import sys
@@ -30,20 +34,37 @@ def format_report(details: IPv4Details) -> str:
     return "\n".join(f"{label:<22}: {value}" for label, value in rows)
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Lit une adresse (argument ou saisie) et affiche son analyse."""
-    args = sys.argv[1:] if argv is None else argv
+def _run_cli(text: str) -> int:
+    """Analyse une adresse IPv4 en console ; retourne le code de sortie."""
     try:
-        text = " ".join(args) or input("Adresse IPv4 (ex. 192.168.1.10/24) : ")
         print(format_report(analyze(text)))
     except ValidationError as error:
         print(f"Erreur : {error}", file=sys.stderr)
         return 1
-    except (EOFError, KeyboardInterrupt):
-        print()
-        return 1
     return 0
 
+
+def main(argv: list[str] | None = None) -> int:
+    """Lance le GUI sans argument, sinon le calculateur console."""
+    args = sys.argv[1:] if argv is None else argv
+    if args:
+        return _run_cli(" ".join(args))
+
+    try:
+        from ui.main_window import run_app
+    except ImportError:
+        print(
+            "PySide6 introuvable : lancez « pip install -r requirements.txt » "
+            "pour l'interface graphique. Calculateur console :",
+            file=sys.stderr,
+        )
+        try:
+            text = input("Adresse IPv4 (ex. 192.168.1.10/24) : ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 1
+        return _run_cli(text)
+    return run_app([])
 
 if __name__ == "__main__":
     sys.exit(main())

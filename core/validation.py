@@ -2,7 +2,12 @@
 
 import re
 from collections.abc import Sequence
-from ipaddress import AddressValueError, IPv4Address, IPv4Network
+from ipaddress import (
+    AddressValueError,
+    IPv4Address,
+    IPv4Network,
+    IPv6Address,
+)
 
 from models.department import Department
 
@@ -56,6 +61,37 @@ def parse_ipv4_input(text: str) -> tuple[IPv4Address, int | None]:
 
     address = parse_address(parts[0])
     prefix = parse_prefix(parts[1]) if len(parts) == 2 else None
+    return address, prefix
+
+
+def parse_ipv6_address(text: str) -> IPv6Address:
+    """Convertit un texte en adresse IPv6."""
+    try:
+        return IPv6Address(text.strip())
+    except AddressValueError as error:
+        raise ValidationError(f"Adresse IPv6 invalide : « {text.strip()} »") from error
+
+
+def parse_ipv6_input(text: str) -> tuple[IPv6Address, int | None]:
+    """Analyse ``IP`` ou ``IP/préfixe`` en IPv6.
+
+    Retourne l'adresse et le préfixe (None si non précisé), compris
+    entre 0 et 128.
+    """
+    parts = re.split(r"\s*/\s*", text.strip())
+    if parts == [""]:
+        raise ValidationError("Veuillez saisir une adresse IPv6.")
+    if len(parts) > 2:
+        raise ValidationError("Format attendu : 2001:db8::1/64")
+
+    address = parse_ipv6_address(parts[0])
+    if len(parts) == 1:
+        return address, None
+    if not re.fullmatch(r"[0-9]{1,3}", parts[1] or ""):
+        raise ValidationError(f"Préfixe IPv6 invalide : « {parts[1]} »")
+    prefix = int(parts[1])
+    if prefix > 128:
+        raise ValidationError("Le préfixe IPv6 doit être compris entre 0 et 128.")
     return address, prefix
 
 

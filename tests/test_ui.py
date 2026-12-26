@@ -1,0 +1,217 @@
+"""Tests d'interface (Phase 3) en mode offscreen, sans pytest-qt.
+
+Le module est ignoré si PySide6 (ou ses bibliothèques système) est absent.
+"""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+
+try:
+    from PySide6.QtWidgets import QApplication  # noqa: E402
+except (ImportError, RuntimeError) as exc:  # bibliothèques système Qt absentes
+    pytest.skip(f"PySide6 inutilisable dans cet environnement : {exc}", allow_module_level=True)
+
+from models.plan import GatewayStrategy  # noqa: E402
+from ui.main_window import NAV_ITEMS, PAGE_ORDER, MainWindow  # noqa: E402
+from ui.settings_view import load_defaults, save_defaults  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    app = QApplication.instance() or QApplication([])
+    yield app
+
+
+@pytest.fixture()
+def window(qapp):
+    win = MainWindow()
+    win.resize(1536, 1024)
+    win.show()
+    qapp.processEvents()
+    yield win
+    win.close()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def _table_text(table, row, column):
+    item = table.item(row, column)
+    return item.text() if item is not None else ""
+
+
+def test_barre_laterale_conforme_a_la_maquette(window):
+    labels = [text for _key, text, _icon in NAV_ITEMS]
+    assert labels == [
+        "Dashboard",
+        "Calculateur IPv4",
+        "Subnetting",
+        "VLSM Planner",
+        "Topologie",
+        "Rapports",
+        "Paramètres",
+    ]
+    assert set(window.nav_buttons) == {key for key, _t, _i in NAV_ITEMS}
+    assert window.windowTitle() == "IP Architect v1.0.0"
+
+
+def test_page_initiale_vlsm_avec_plan_genere(window):
+    assert PAGE_ORDER[window.stack.currentIndex()] == "vlsm"
+    assert window.nav_buttons["vlsm"].isChecked()
+
+    plan = window.current_plan
+    assert plan is not None
+    assert plan.method == "VLSM"
+    assert str(plan.parent) == "192.168.10.0/24"
+    assert [s.subnet.name for s in plan.subnets] == [
+        "Commercial",
+        "Administration",
+        "Informatique",
+        "Serveurs",
+    ]
+    assert [str(s.subnet.network) for s in plan.subnets] == [
+        "192.168.10.0/25",
+        "192.168.10.128/26",
+        "192.168.10.192/27",
+        "192.168.10.224/28",
+    ]
+    assert [str(s.subnet.gateway) for s in plan.subnets] == [
+        "192.168.10.1",
+        "192.168.10.129",
+        "192.168.10.193",
+        "192.168.10.225",
+    ]
+
+    view = window.vlsm_view
+    assert view.percent_label.text() == "93,8 %"
+    assert view.subnets_stat.value_label.text() == "4"
+    assert view.hosts_stat.value_label.text() == "185"
+    assert view.status_card.title_label.text() == "Aucun chevauchement"
+    assert _table_text(view.needs_table, 0, 0) == "Commercial"
+    assert _table_text(view.needs_table, 0, 5) == "192.168.10.1 – 192.168.10.126"
+    assert _table_text(view.needs_table, 3, 3) == "192.168.10.224/28"
+    assert view.summary_labels[0].text() == "Réseau principal : 192.168.10.0/24"
+
+
+def test_navigation_par_la_barre_laterale(window, qapp):
+    for key, _label, _icon in NAV_ITEMS:
+        window.nav_buttons[key].click()
+        qapp.processEvents()
+        assert PAGE_ORDER[window.stack.currentIndex()] == key
+        assert window.nav_buttons[key].isChecked()
+
+
+def test_navigation_depuis_le_dashboard_vers_ipv6(window, qapp):
+    window.navigate("dashboard")
+    window.dashboard_view.navigate.emit("ipv6")
+    qapp.processEvents()
+    assert PAGE_ORDER[window.stack.currentIndex()] == "ipv6"
+    # Pas d'entrée « IPv6 » dans la maquette : le bouton IPv4 reste marqué.
+    assert window.nav_buttons["ipv4"].isChecked()
+
+
+def test_calculateur_ipv4(window, qapp):
+    window.navigate("ipv4")
+    qapp.processEvents()
+    view = window.calculator_ipv4_view
+    view.input_edit.setText("10.0.0.5/30")
+    view.analyze_button.click()
+    assert not view.error.isVisible()
+    assert _table_text(view.result_table, 1, 1) == "10.0.0.4"
+    assert _table_text(view.result_table, 7, 1) == "2"
+
+    view.input_edit.setText("999.1.1.1")
+    view.analyze_button.click()
+    assert view.error.isVisible()
+    assert "invalide" in view.error.text()
+
+
+def test_calculateur_ipv6(window, qapp):
+    window.navigate("ipv6")
+    qapp.processEvents()
+    view = window.calculator_ipv6_view
+    view.input_edit.setText("2001:db8::1/64")
+    view.analyze_button.click()
+    assert not view.error.isVisible()
+    assert _table_text(view.result_table, 0, 1) == "2001:db8::1"
+    assert _table_text(view.result_table, 3, 1) == "/64"
+
+    view.input_edit.setText("pas-une-ipv6")
+    view.analyze_button.click()
+    assert view.error.isVisible()
+
+
+def test_page_subnetting_flsm(window):
+    view = window.subnetting_view
+    assert view.result_table.rowCount() == 4
+    assert "100,0 %" in view.stats_label.text()
+
+    view.value_spin.setValue(2)
+    view.generate_button.click()
+    assert view.result_table.rowCount() == 2
+    assert _table_text(view.result_table, 1, 1) == "192.168.10.128/25"
+
+
+def test_vlsm_depasse_la_capacite(window):
+    view = window.vlsm_view
+    view.needs_table.item(0, 1).setText("1000")
+    view.generate_button.click()
+    assert view.error.isVisible()
+    assert "Capacité insuffisante" in view.error.text()
+    assert view.percent_label.text() == "—"
+    assert view.status_card.title_label.text() == "Plan invalide"
+
+
+def test_vlsm_ajout_et_retrait_de_ligne(window):
+    view = window.vlsm_view
+    assert view.needs_table.rowCount() == 4
+    view.add_button.click()
+    assert view.needs_table.rowCount() == 5
+    view.remove_button.click()
+    assert view.needs_table.rowCount() == 4
+
+
+def test_vlsm_methode_flsm(window):
+    view = window.vlsm_view
+    view.network_combo.setCurrentText("192.168.10.0/23")
+    view.method_combo.setCurrentText("FLSM")
+    view.generate_button.click()
+    assert not view.error.isVisible()
+    assert window.current_plan is not None
+    assert window.current_plan.method == "FLSM"
+    prefixlens = {
+        s.subnet.network.prefixlen for s in window.current_plan.subnets
+    }
+    assert prefixlens == {25}
+    assert [s.subnet.name for s in window.current_plan.subnets] == [
+        "Commercial",
+        "Administration",
+        "Informatique",
+        "Serveurs",
+    ]
+
+
+def test_plan_propage_a_topologie_et_rapports(window):
+    assert window.topology_view.table.rowCount() == 4
+    assert window.reports_view.table.rowCount() == 4
+    assert "93,8 %" in window.reports_view.summary_label.text()
+    assert "192.168.10.0/24" in window.dashboard_view.project_label.text()
+
+
+def test_parametres_enregistres(window, qapp):
+    window.navigate("settings")
+    qapp.processEvents()
+    before = load_defaults()
+    try:
+        view = window.settings_view
+        view.strategy_combo.setCurrentIndex(
+            list(GatewayStrategy).index(GatewayStrategy.LAST)
+        )
+        view.count_checkbox.setChecked(False)
+        view.save_button.click()
+        assert load_defaults() == (GatewayStrategy.LAST, False)
+        assert view.saved_label.isVisible()
+    finally:
+        save_defaults(*before)
