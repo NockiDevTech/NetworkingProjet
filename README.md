@@ -114,4 +114,8 @@ le thème dans `assets/styles/app.qss`.
 - [x] Planificateur de routage : routes connectées déduites des interfaces,
       routes statiques et route par défaut, vérification inter-VLAN,
       configuration Cisco
-- [ ] Phase 6 : finalisation et exécutable Windows
+- [x] Phase 6 : finalisation — spécification PyInstaller
+      (`IPArchitect.spec`), icône multi-tailles (`app.ico`), métadonnées de
+      version Windows et script `build_windows.bat` ; l'exécutable
+      `IPArchitect.exe` se construit sous Windows par
+      `build_windows.bat` (PyInstaller ne cross-compile pas)

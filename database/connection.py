@@ -1,6 +1,7 @@
 """Connexion SQLite locale d'IP Architect (Phase 5, 100 % hors-ligne)."""
 
 import sqlite3
+import sys
 from pathlib import Path
 
 from database.migrations import init_schema
@@ -9,7 +10,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def default_db_path() -> Path:
-    """Base locale par défaut : ``<racine du projet>/data/ip_architect.db``."""
+    """Base locale par défaut.
+
+    Développement : ``<racine du projet>/data/ip_architect.db``.
+    Exécutable gelé (PyInstaller) : ``data/`` à côté de l'exécutable,
+    pour rester inscriptible où que l'utilisateur dézippe le programme.
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "data" / "ip_architect.db"
     return ROOT / "data" / "ip_architect.db"
 
 
