@@ -22,6 +22,7 @@ TOOLS: tuple[tuple[str, str, str, str], ...] = (
     ("vlsm", "share", "VLSM Planner", "Un bloc adapté à chaque service."),
     ("topology", "topology", "Topologie réseau", "Le schéma du plan en cours."),
     ("designer", "topology", "Concepteur de topologie", "Dessinez et reliez vos équipements."),
+    ("routing", "route", "Planificateur de routage", "Routes statiques et inter-VLAN."),
     ("reports", "file-text", "Rapports", "Résumé et exports du plan."),
 )
 

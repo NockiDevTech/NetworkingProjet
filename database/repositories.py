@@ -216,6 +216,49 @@ class ProjectRepository:
             )
         return cursor.rowcount > 0
 
+    # -- routages (planificateur de routage) ------------------------------------
+
+    def load_routing(self, project_id: int | None) -> dict | None:
+        """Routes saisies du projet (ou autonomes si None)."""
+        if project_id is None:
+            row = self._conn.execute(
+                "SELECT data FROM routings WHERE project_id IS NULL"
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT data FROM routings WHERE project_id = ?", (project_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["data"])
+
+    def save_routing(self, project_id: int | None, data: dict) -> None:
+        """Enregistre (remplace) les routes du projet ou autonomes."""
+        with self._conn:
+            if project_id is None:
+                self._conn.execute(
+                    "DELETE FROM routings WHERE project_id IS NULL"
+                )
+            else:
+                self._conn.execute(
+                    "DELETE FROM routings WHERE project_id = ?", (project_id,)
+                )
+            self._conn.execute(
+                "INSERT INTO routings(project_id, data, updated_at) "
+                "VALUES (?, ?, ?)",
+                (project_id, json.dumps(data, ensure_ascii=False), _now()),
+            )
+
+    def adopt_routing(self, project_id: int) -> bool:
+        """Rattache les routes autonomes au projet nouvellement créé."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE routings SET project_id = ?, updated_at = ? "
+                "WHERE project_id IS NULL",
+                (project_id, _now()),
+            )
+        return cursor.rowcount > 0
+
     def _exists(self, project_id: int) -> bool:
         return (
             self._conn.execute(

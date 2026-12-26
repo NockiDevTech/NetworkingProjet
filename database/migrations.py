@@ -2,7 +2,7 @@
 
 import sqlite3
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS departments (
     position INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS topologies (
+    project_id INTEGER UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS routings (
     project_id INTEGER UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
     data TEXT NOT NULL,
     updated_at TEXT NOT NULL

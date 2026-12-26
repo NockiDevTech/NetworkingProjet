@@ -62,6 +62,12 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
   associées à un VLAN et une adresse IP (avec le réseau correspondant et le
   sous-réseau du plan). Le schéma est sauvegardé avec le projet dans SQLite
   et exportable en PNG/SVG.
+- **Planificateur de routage** : adossé au schéma du concepteur — routes
+  connectées déduites automatiquement des interfaces IP, routes statiques
+  et route par défaut saisies par routeur, vérification de chaque route
+  (saut suivant joignable, recouvrement, doublons) et joignabilité de tous
+  les réseaux depuis le routeur choisi (routage inter-VLAN). Export de la
+  configuration Cisco IOS des routeurs du schéma.
 - **Rapports** : résumé du plan, exports PDF/Excel/CSV, impression du
   rapport et historique des actions (projets).
 - **Persistance (Phase 5)** : projets enregistrés dans SQLite
@@ -100,7 +106,7 @@ le thème dans `assets/styles/app.qss`.
       donnée fictive préchargée)
 - [x] Concepteur de topologie : équipements et liens dessinés librement,
       interfaces VLAN/IP, schéma persisté avec le projet, exports PNG/SVG
-- [ ] Planificateur de routage : routes connectées déduites des interfaces,
+- [x] Planificateur de routage : routes connectées déduites des interfaces,
       routes statiques et route par défaut, vérification inter-VLAN,
       configuration Cisco
 - [ ] Phase 6 : finalisation et exécutable Windows

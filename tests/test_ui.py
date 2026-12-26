@@ -69,6 +69,7 @@ def test_barre_laterale_conforme_a_la_maquette(window):
         "Network Planner",
         "Topologie",
         "Concepteur",
+        "Routage",
         "Rapports",
         "Paramètres",
     ]
@@ -492,3 +493,114 @@ def test_designer_link_mode_and_delete(window):
     page._on_link_click(page._items[c])
     assert len(page.topology().links()) == 1
     page._link_button.setChecked(False)
+
+
+# -- Planificateur de routage ---------------------------------------------------------
+
+
+def _fresh_routing(window):
+    """Page Routage neuve : topologie et routes autonomes vidées."""
+    from models.routing import RoutingData
+    from models.topology import Topology
+
+    page_designer = _fresh_designer(window)
+    window._repo.save_routing(None, RoutingData().to_dict())
+    view = window.routing_view
+    view.load_for_project(None)
+    return view, page_designer
+
+
+def _router_with_ips(designer, specs):
+    """Crée un routeur dans le concepteur et lui donne des IP d'interface."""
+    from models.topology import DeviceKind
+
+    router_id = designer.add_device(DeviceKind.ROUTER)
+    device = designer.topology().device(router_id)
+    for iface, ip in specs:
+        device.interface(iface).ip = ip
+    return router_id
+
+
+def test_routing_connected_and_static_flow(window):
+    from models.topology import DeviceKind
+
+    view, designer = _fresh_routing(window)
+    r1 = _router_with_ips(
+        designer,
+        [("GigabitEthernet0/0", "192.168.10.1/24"),
+         ("GigabitEthernet0/1", "192.168.20.1/24")],
+    )
+    r2 = _router_with_ips(
+        designer,
+        [("GigabitEthernet0/0", "192.168.20.2/24"),
+         ("GigabitEthernet0/1", "192.168.30.1/24")],
+    )
+    designer.connect_devices(r1, r2)
+
+    window.navigate("routing")
+    assert view.router_combo.count() == 2
+    assert view.selected_router_id() == r1
+
+    # Routes connectées automatiques, joignabilité initiale
+    assert view._routes_table.rowCount() == 2
+    reach = {
+        view._reach_table.item(r, 0).text(): view._reach_table.cellWidget(r, 1).text()
+        for r in range(view._reach_table.rowCount())
+    }
+    assert reach["192.168.10.0/24"] == "Connectée"
+    assert reach["192.168.30.0/24"] == "Non joignable"
+
+    # Ajout d'une route statique via le formulaire
+    view.destination_edit.setText("192.168.30.0/24")
+    view.next_hop_edit.setText("192.168.20.2")
+    assert view.add_static_route()
+    assert view._routes_table.rowCount() == 3
+    reach = {
+        view._reach_table.item(r, 0).text(): view._reach_table.cellWidget(r, 1).text()
+        for r in range(view._reach_table.rowCount())
+    }
+    assert reach["192.168.30.0/24"] == "Statique via 192.168.20.2"
+
+    # Persistance autonome
+    saved = window._repo.load_routing(None)
+    assert saved["routes"][0]["destination"] == "192.168.30.0/24"
+
+    # Destination invalide : erreur affichée, rien n'est ajouté
+    view.destination_edit.setText("nimp")
+    view.next_hop_edit.setText("192.168.20.2")
+    assert not view.add_static_route()
+    assert view._routes_table.rowCount() == 3
+    assert not view._form_error.isHidden()
+
+    # Suppression de la route statique (ligne 2)
+    view._routes_table.selectRow(2)
+    view.delete_selected()
+    assert view._routes_table.rowCount() == 2
+    assert window._repo.load_routing(None)["routes"] == []
+
+    # Une route connectée ne se supprime pas ici
+    view._routes_table.selectRow(0)
+    view.delete_selected()
+    assert view._routes_table.rowCount() == 2
+
+
+def test_routing_default_route_and_empty_state(window):
+    view, designer = _fresh_routing(window)
+    # Aucun routeur : état vide guidé
+    window.navigate("routing")
+    assert view.router_combo.count() == 0
+    assert not view._empty_label.isHidden()
+
+    _router_with_ips(designer, [("GigabitEthernet0/0", "192.168.10.1/24")])
+    view.refresh()
+    assert view.router_combo.count() == 1
+    assert view._empty_label.isHidden()
+
+    view.next_hop_edit.setText("192.168.10.254")
+    assert view.add_default_route()
+    kinds = [
+        view._routes_table.item(r, 0).text()
+        for r in range(view._routes_table.rowCount())
+    ]
+    assert kinds == ["Connectée", "Par défaut"]
+    assert not view.add_default_route()  # doublon de route par défaut refusé
