@@ -15,6 +15,7 @@ except (ImportError, RuntimeError) as exc:  # bibliothèques système Qt absente
     pytest.skip(f"PySide6 inutilisable dans cet environnement : {exc}", allow_module_level=True)
 
 from models.plan import GatewayStrategy  # noqa: E402
+from models.project import example_project  # noqa: E402
 from ui.main_window import NAV_ITEMS, PAGE_ORDER, MainWindow  # noqa: E402
 from ui.settings_view import load_defaults, save_defaults  # noqa: E402
 
@@ -42,6 +43,22 @@ def _table_text(table, row, column):
     return item.text() if item is not None else ""
 
 
+EXAMPLE_NEEDS = [
+    ("Commercial", 100),
+    ("Administration", 50),
+    ("Informatique", 25),
+    ("Serveurs", 10),
+]
+
+
+def _fill_vlsm(window, network="192.168.10.0/24"):
+    """Saisit les besoins de référence dans le VLSM Planner et génère."""
+    view = window.vlsm_view
+    view.network_combo.setCurrentText(network)
+    view._set_needs(list(EXAMPLE_NEEDS))
+    view.generate_button.click()
+
+
 def test_barre_laterale_conforme_a_la_maquette(window):
     labels = [text for _key, text, _icon in NAV_ITEMS]
     assert labels == [
@@ -58,10 +75,24 @@ def test_barre_laterale_conforme_a_la_maquette(window):
     assert window.windowTitle() == "IP Architect v1.0.0"
 
 
-def test_page_initiale_vlsm_avec_plan_genere(window):
+def test_page_initiale_vlsm_vide(window):
     assert PAGE_ORDER[window.stack.currentIndex()] == "vlsm"
     assert window.nav_buttons["vlsm"].isChecked()
 
+    # Démarrage à vide : aucun plan pré-généré, une seule ligne blanche.
+    assert window.current_plan is None
+    view = window.vlsm_view
+    assert view.plan is None
+    assert view.network_combo.currentText() == ""
+    assert view.needs_table.rowCount() == 1
+    assert _table_text(view.needs_table, 0, 0) == ""
+    assert _table_text(view.needs_table, 0, 1) == ""
+    assert view.percent_label.text() == "—"
+    assert view.status_card.title_label.text() == "Aucun plan"
+
+
+def test_vlsm_plan_apres_saisie(window):
+    _fill_vlsm(window)
     plan = window.current_plan
     assert plan is not None
     assert plan.method == "VLSM"
@@ -146,6 +177,8 @@ def test_calculateur_ipv6(window, qapp):
 
 def test_page_subnetting_flsm(window):
     view = window.subnetting_view
+    view.network_edit.setText("192.168.10.0/24")
+    view.generate_button.click()
     assert view.result_table.rowCount() == 4
     assert "100,0 %" in view.stats_label.text()
 
@@ -157,7 +190,8 @@ def test_page_subnetting_flsm(window):
 
 def test_vlsm_depasse_la_capacite(window):
     view = window.vlsm_view
-    view.needs_table.item(0, 1).setText("1000")
+    view.network_combo.setCurrentText("192.168.10.0/24")
+    view._set_needs([("Trop gros", 1000)])
     view.generate_button.click()
     assert view.error.isVisible()
     assert "Capacité insuffisante" in view.error.text()
@@ -167,15 +201,16 @@ def test_vlsm_depasse_la_capacite(window):
 
 def test_vlsm_ajout_et_retrait_de_ligne(window):
     view = window.vlsm_view
-    assert view.needs_table.rowCount() == 4
+    assert view.needs_table.rowCount() == 1
     view.add_button.click()
-    assert view.needs_table.rowCount() == 5
+    assert view.needs_table.rowCount() == 2
     view.remove_button.click()
-    assert view.needs_table.rowCount() == 4
+    assert view.needs_table.rowCount() == 1
 
 
 def test_vlsm_methode_flsm(window):
     view = window.vlsm_view
+    view._set_needs(list(EXAMPLE_NEEDS))
     view.network_combo.setCurrentText("192.168.10.0/23")
     view.method_combo.setCurrentText("FLSM")
     view.generate_button.click()
@@ -195,6 +230,7 @@ def test_vlsm_methode_flsm(window):
 
 
 def test_plan_propage_a_topologie_et_rapports(window):
+    _fill_vlsm(window)
     assert window.topology_view.table.rowCount() == 4
     assert window.reports_view.table.rowCount() == 4
     assert "93,8 %" in window.reports_view.summary_label.text()
@@ -233,6 +269,7 @@ def test_editeur_cellule_lisible(window, qapp):
     from ui.components.delegates import EditableCellDelegate
 
     view = window.vlsm_view
+    view._set_needs(list(EXAMPLE_NEEDS))
     table = view.needs_table
     assert isinstance(table.itemDelegate(), EditableCellDelegate)
 
@@ -259,10 +296,11 @@ def test_editeur_cellule_lisible(window, qapp):
         assert table.item(0, column).text() == new_text
 
 
-def test_network_planner_plan_initial(window, qapp):
+def test_network_planner_plan_apres_chargement(window, qapp):
     from PySide6.QtCore import Qt
 
     view = window.planner_view
+    view.load_project(example_project())
     assert view.results_table.rowCount() == 4
     assert view._building_names() == ["Bâtiment A", "Bâtiment B"]
     assert view.departments_table.rowCount() == 4
@@ -287,6 +325,7 @@ def test_network_planner_plan_initial(window, qapp):
 
 def test_network_planner_ajout_batiment(window):
     view = window.planner_view
+    view.load_project(example_project())
     assert view.add_building("Bâtiment C")
     assert not view.add_building("bâtiment c")
     assert not view.add_building("   ")
@@ -297,6 +336,7 @@ def test_network_planner_ajout_batiment(window):
 
 def test_network_planner_flsm(window):
     view = window.planner_view
+    view.load_project(example_project())
     view.network_combo.setCurrentText("192.168.10.0/23")
     view.method_combo.setCurrentText("FLSM")
     view.generate_button.click()
@@ -309,6 +349,7 @@ def test_network_planner_erreur_equipements(window, qapp):
     window.navigate("planner")
     qapp.processEvents()
     view = window.planner_view
+    view.load_project(example_project())
     view.departments_table.item(0, 2).setText("abc")
     view.generate_button.click()
     qapp.processEvents()
@@ -319,6 +360,7 @@ def test_network_planner_erreur_equipements(window, qapp):
 
 def test_network_planner_ajout_retrait_departement(window):
     view = window.planner_view
+    view.load_project(example_project())
     view.add_department_button.click()
     assert view.departments_table.rowCount() == 5
     view.remove_department_button.click()

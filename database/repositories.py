@@ -7,13 +7,7 @@ from ipaddress import IPv4Network
 
 from models.department import Department
 from models.plan import GatewayStrategy
-from models.project import (
-    Building,
-    HistoryEntry,
-    NetworkProject,
-    ProjectSummary,
-    example_project,
-)
+from models.project import Building, HistoryEntry, NetworkProject, ProjectSummary
 
 
 def _now() -> str:
@@ -151,12 +145,6 @@ class ProjectRepository:
             return None
         name = new_name or f"{project.name} (copie)"
         return self.save(replace(project, name=name))
-
-    def ensure_seed_project(self) -> int | None:
-        """Crée le projet d'exemple si la base est vide ; retourne son id."""
-        if self.count() > 0:
-            return None
-        return self.save(example_project())
 
     def record_history(
         self, action: str, detail: str, project_id: int | None = None

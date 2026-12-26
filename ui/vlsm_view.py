@@ -47,12 +47,6 @@ from ui.settings_view import load_defaults
 # Couleur du texte des cellules modifiables (Service, Équipements).
 EDITABLE_TEXT = QBrush(QColor("#DCE7F5"))
 
-EXAMPLE_NEEDS: tuple[tuple[str, int], ...] = (
-    ("Commercial", 100),
-    ("Administration", 50),
-    ("Informatique", 25),
-    ("Serveurs", 10),
-)
 KNOWN_NETWORKS = ("192.168.10.0/24", "192.168.1.0/24", "10.0.0.0/8", "172.16.0.0/16")
 
 
@@ -144,8 +138,8 @@ class VLSMView(QWidget):
         bottom.addWidget(resume_card, stretch=1)
         root.addLayout(bottom, stretch=1)
 
-        self._set_needs(list(EXAMPLE_NEEDS))
-        self.generate()
+        self._append_row()
+        self._reset_initial_state()
 
     # -- construction des zones ------------------------------------------
     def _header(self) -> QHBoxLayout:
@@ -180,6 +174,8 @@ class VLSMView(QWidget):
         self.network_combo = QComboBox()
         self.network_combo.setEditable(True)
         self.network_combo.addItems(KNOWN_NETWORKS)
+        self.network_combo.setCurrentIndex(-1)
+        self.network_combo.setPlaceholderText("Ex. : 192.168.10.0/24")
         self.network_combo.setMinimumWidth(300)
         row.addWidget(self.network_combo, stretch=1)
 
@@ -347,6 +343,17 @@ class VLSMView(QWidget):
     def _show_error(self, message: str) -> None:
         self.error.setText(message)
         self.error.show()
+        self._clear_results("Plan invalide", "Corrigez la saisie")
+
+    def _reset_initial_state(self) -> None:
+        """État vide au démarrage : aucune donnée pré-remplie."""
+        self.error.hide()
+        self._clear_results(
+            "Aucun plan",
+            "Saisissez un réseau et vos besoins, puis « Générer le plan »",
+        )
+
+    def _clear_results(self, status_title: str, status_subtitle: str) -> None:
         self.plan = None
         self.util_bar.setValue(0)
         self.percent_label.setText("—")
@@ -354,7 +361,7 @@ class VLSMView(QWidget):
         self.subnets_stat.set_value("—")
         self.hosts_stat.set_value("—")
         self.percent_stat.set_value("—")
-        self.status_card.set_status("Plan invalide", "Corrigez la saisie", ok=False)
+        self.status_card.set_status(status_title, status_subtitle, ok=False)
         table = self.needs_table
         for row in range(table.rowCount()):
             for column in range(2, 6):

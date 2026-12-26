@@ -51,7 +51,8 @@ class CalculatorIPv4View(QWidget):
         form_card = Card("Adresse à analyser", "calculator")
         form = QHBoxLayout()
         form.setSpacing(14)
-        self.input_edit = QLineEdit("192.168.1.10/24")
+        self.input_edit = QLineEdit()
+        self.input_edit.setPlaceholderText("Ex. : 192.168.1.10/24")
         self.input_edit.setObjectName("AddressInput")
         self.input_edit.returnPressed.connect(self.analyze)
         form.addWidget(self.input_edit, stretch=1)
@@ -84,7 +85,6 @@ class CalculatorIPv4View(QWidget):
         result_card.root.addWidget(self.result_table)
         layout.addWidget(result_card, stretch=1)
 
-        self.analyze()
 
     def analyze(self) -> None:
         """Lance le moteur IPv4 sur la saisie et affiche le résultat."""

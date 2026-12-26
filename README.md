@@ -61,8 +61,8 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
   rapport et historique des actions (projets).
 - **Persistance (Phase 5)** : projets enregistrés dans SQLite
   (`data/ip_architect.db`, 100 % local), restauration de la dernière
-  session, duplication/suppression, modèles de projets (petite entreprise,
-  école, hôtel) et projet d'exemple au premier lancement.
+  session, duplication/suppression. L'application démarre **à vide**
+  (aucune donnée fictive) : à vous de saisir vos réseaux et vos projets.
 - **Exports** (menu « Exporter ») : rapport PDF, tableau Excel, données CSV,
   configuration Cisco IOS (routeur « router-on-a-stick » + pools DHCP),
   projet JSON portable (export/import), image PNG de la topologie.
@@ -86,5 +86,6 @@ le thème dans `assets/styles/app.qss`.
       VLAN, DHCP, passerelles, génération globale VLSM/FLSM)
 - [x] Phase 5 : persistance SQLite (projets, historique, session), exports
       PDF/Excel/CSV, impression, configuration Cisco IOS, JSON, carte
-      d'occupation, conseils d'optimisation, modèles de projets
+      d'occupation, conseils d'optimisation ; démarrage à vide (aucune
+      donnée fictive préchargée)
 - [ ] Phase 6 : finalisation et exécutable Windows

@@ -78,11 +78,10 @@ def test_duplicate(repo):
     assert repo.get(copy_id).departments == example_project().departments
 
 
-def test_seed_project_once(repo):
-    first_id = repo.ensure_seed_project()
-    assert first_id is not None
-    assert repo.get(first_id) == example_project()
-    assert repo.ensure_seed_project() is None
+def test_fresh_repository_is_empty(repo):
+    # Démarrage à vide : aucune donnée fictive préchargée.
+    assert repo.count() == 0
+    assert repo.list_projects() == []
 
 
 def test_history_order_and_filter(repo):
@@ -232,6 +231,16 @@ if QApplication is not None:
             "information",
             staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok),
         )
+        monkeypatch.setattr(
+            QMessageBox,
+            "warning",
+            staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok),
+        )
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes),
+        )
         window = MainWindow(db_path=tmp_path / "ui.db")
         window.resize(1536, 1024)
         window.show()
@@ -241,13 +250,19 @@ if QApplication is not None:
         window.deleteLater()
         qapp.processEvents()
 
-    def test_main_window_restores_seed_project(main_window):
-        assert main_window.project_combo.count() >= 1
+    def test_main_window_starts_empty(main_window):
+        assert main_window.project_combo.itemText(0) == "Aucun projet"
+        assert main_window.planner_view.plan is None
+        assert main_window.current_plan is None
+
+    def test_load_project_generates_plan(main_window):
+        main_window.planner_view.load_project(example_project())
         assert main_window.planner_view.plan is not None
         assert len(main_window.planner_view.plan.subnets) == 4
         assert main_window.planner_view.results_table.columnCount() == 6
 
     def test_save_records_history(main_window):
+        main_window.planner_view.load_project(example_project())
         main_window.save_current_project()
         actions = [entry.action for entry in main_window._repo.history()]
         assert "Enregistrement" in actions
@@ -258,6 +273,7 @@ if QApplication is not None:
         from PySide6.QtCore import QEvent, QPointF, Qt
         from PySide6.QtGui import QMouseEvent
 
+        main_window.planner_view.load_project(example_project())
         widget = main_window.planner_view.address_map
         widget.resize(800, 60)
         event = QMouseEvent(
@@ -271,5 +287,7 @@ if QApplication is not None:
         widget.mouseMoveEvent(event)  # ne doit pas lever TypeError
 
     def test_reports_history_visible(main_window):
+        main_window.planner_view.load_project(example_project())
+        main_window.save_current_project()
         main_window.reports_view.refresh_history()
         assert main_window.reports_view.history_list.count() >= 1

@@ -58,7 +58,8 @@ class SubnettingView(QWidget):
         row1 = QHBoxLayout()
         row1.setSpacing(14)
         row1.addWidget(QLabel("Réseau principal :"))
-        self.network_edit = QLineEdit("192.168.10.0/24")
+        self.network_edit = QLineEdit()
+        self.network_edit.setPlaceholderText("Ex. : 192.168.10.0/24")
         self.network_edit.setObjectName("NetworkInput")
         row1.addWidget(self.network_edit, stretch=1)
         form.addLayout(row1)
@@ -130,7 +131,6 @@ class SubnettingView(QWidget):
         layout.addWidget(result_card, stretch=1)
 
         self.plan: AddressPlan | None = None
-        self.generate()
 
     def generate(self) -> None:
         """Génère le plan FLSM selon le mode choisi et l'affiche."""

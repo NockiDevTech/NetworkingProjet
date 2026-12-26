@@ -42,11 +42,7 @@ from ui import icons
 from ui.dashboard import DashboardView
 from ui.calculator_ipv4 import CalculatorIPv4View
 from ui.calculator_ipv6 import CalculatorIPv6View
-from ui.network_planner_view import (
-    NetworkPlannerView,
-    blank_project,
-    template_projects,
-)
+from ui.network_planner_view import NetworkPlannerView
 from ui.reports import ReportsView
 from ui.settings_view import SettingsView
 from ui.subnetting_view import SubnettingView
@@ -69,12 +65,6 @@ NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("reports", "Rapports", "file-text"),
     ("settings", "Paramètres", "gear"),
 )
-
-TEMPLATE_LABELS = {
-    "petite_entreprise": "Petite entreprise",
-    "ecole": "École",
-    "hotel": "Hôtel",
-}
 
 PAGE_ORDER: tuple[str, ...] = (
     "dashboard",
@@ -252,24 +242,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(local)
         layout.addStretch(1)
 
-        new_button = QToolButton()
+        new_button = QPushButton("Nouveau projet")
         new_button.setObjectName("TopButton")
-        new_button.setText("Nouveau projet")
         new_button.setIcon(icons.qicon("file-text", "#3E9BE0", 18))
-        new_button.setMinimumWidth(150)
-        new_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        new_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        new_menu = QMenu(new_button)
-        blank_action = new_menu.addAction("Projet vierge")
-        blank_action.triggered.connect(lambda: self._open_project(blank_project()))
-        for key, label in TEMPLATE_LABELS.items():
-            action = new_menu.addAction(f"Modèle : {label}")
-            action.triggered.connect(
-                lambda _checked=False, k=key: self._open_project(
-                    template_projects()[k]
-                )
-            )
-        new_button.setMenu(new_menu)
+        new_button.clicked.connect(self._new_blank_project)
         layout.addWidget(new_button)
 
         save_button = QPushButton("Enregistrer")
@@ -403,11 +379,10 @@ class MainWindow(QMainWindow):
 
     # -- projets : persistance SQLite, session, exports ----------------------
     def _init_projects(self) -> None:
-        """Amorce la base, remplit le sélecteur et restaure la session."""
+        """Remplit le sélecteur et restaure la session (rien de préchargé)."""
         self._current_id: int | None = None
         self._combo_ids: list[int] = []
         self._loading_combo = False
-        self._repo.ensure_seed_project()
         self._refresh_project_combo()
         last_id = SETTINGS.value("last_project_id")
         restore_id = int(last_id) if last_id else None
@@ -428,6 +403,10 @@ class MainWindow(QMainWindow):
             for summary in self._repo.list_projects():
                 self.project_combo.addItem(summary.name)
                 self._combo_ids.append(summary.id)
+            if not self._combo_ids:
+                self.project_combo.addItem("Aucun projet")
+            elif self._current_id not in self._combo_ids:
+                self.project_combo.setCurrentIndex(-1)
             if self._current_id in self._combo_ids:
                 self.project_combo.setCurrentIndex(
                     self._combo_ids.index(self._current_id)
@@ -444,6 +423,14 @@ class MainWindow(QMainWindow):
         project = self._repo.get(project_id)
         if project is not None:
             self._open_project(project, project_id)
+
+    def _new_blank_project(self) -> None:
+        """Projet vierge : la page Network Planner repart de zéro."""
+        self._current_project = None
+        self._current_id = None
+        self.planner_view.reset_empty()
+        self._refresh_project_combo()
+        self.navigate("planner")
 
     def _open_project(
         self, project: NetworkProject, project_id: int | None = None
@@ -503,6 +490,10 @@ class MainWindow(QMainWindow):
             project = self._repo.get(summaries[0].id)
             if project is not None:
                 self._open_project(project, summaries[0].id)
+        else:
+            self._current_project = None
+            self.planner_view.reset_empty()
+            self._refresh_project_combo()
 
     def _ensure_plan(self) -> AddressPlan | None:
         if self.current_plan is None or not self.current_plan.subnets:
