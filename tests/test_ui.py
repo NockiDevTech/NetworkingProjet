@@ -604,3 +604,35 @@ def test_routing_default_route_and_empty_state(window):
     ]
     assert kinds == ["Connectée", "Par défaut"]
     assert not view.add_default_route()  # doublon de route par défaut refusé
+
+
+# -- Thème clair/sombre -------------------------------------------------------------
+
+
+def test_theme_toggle_and_persistence(window, qapp):
+    from ui.main_window import apply_stylesheet
+    from ui.settings_view import load_theme, save_theme
+
+    save_theme("dark")
+    assert load_theme() == "dark"
+
+    window.apply_theme("light")
+    sheet = qapp.styleSheet()
+    assert "#f2f5f9" in sheet  # fond clair chargé
+    # La palette du concepteur suit le thème
+    from PySide6.QtGui import QColor
+
+    assert window.designer_view._pal["scene_bg"] == "#EAF1F8"
+    assert QColor(window.designer_view._scene.backgroundBrush().color()) == QColor("#EAF1F8")
+    # Le logo clair est en place dans la barre latérale
+    assert not window._sidebar_logo.pixmap().isNull()
+
+    window.apply_theme("dark")
+    assert "#0A1527" in qapp.styleSheet()
+    assert window.designer_view._pal["scene_bg"] == "#0B1D37"
+
+    # Sauvegarde via la page Paramètres puis rechargement
+    save_theme("light")
+    assert load_theme() == "light"
+    save_theme("dark")
+    apply_stylesheet(load_theme())

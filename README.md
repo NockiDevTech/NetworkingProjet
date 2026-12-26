@@ -85,7 +85,9 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
 - **Aides à la lecture** : carte d'occupation proportionnelle du bloc
   principal, plages DHCP suggérées par sous-réseau, conseils automatiques
   d'optimisation et infobulle « pourquoi ce préfixe ? » sur chaque service.
-- **Paramètres** : passerelle par défaut des planificateurs (QSettings).
+- **Paramètres** : passerelle par défaut des planificateurs (QSettings) et
+  **thème de l'interface** clair ou sombre (bascule instantanée, logo de la
+  barre latérale adapté, palettes du concepteur/routage/topologie suivent).
 
 La maquette de référence est `Planificateur VLSM IP Architect.png` ;
 l'illustration d'en-tête se remplace dans

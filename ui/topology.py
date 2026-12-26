@@ -72,6 +72,10 @@ class TopologyView(QWidget):
 
         self.set_plan(None)
 
+    def set_theme(self, theme: str) -> None:
+        """Propage le thème au schéma dessiné (textes lisibles)."""
+        self.topology_widget.set_theme(theme)
+
     def set_plan(self, plan: AddressPlan | None) -> None:
         """Affiche le plan courant (ou l'état vide si aucun plan)."""
         self.table.setRowCount(0)

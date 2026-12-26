@@ -17,6 +17,7 @@ from ui.components.cards import Card, icon_label
 ORGANIZATION = "NockiDevTech"
 APPLICATION = "IP Architect"
 KEY_STRATEGY = "gateway_strategy"
+KEY_THEME = "theme"
 KEY_COUNT_GATEWAY = "count_gateway"
 
 
@@ -39,11 +40,25 @@ def save_defaults(strategy: GatewayStrategy, count_gateway: bool) -> None:
     settings.setValue(KEY_COUNT_GATEWAY, count_gateway)
 
 
+def load_theme() -> str:
+    """Thème de l'interface enregistré (« dark » par défaut, sinon « light »)."""
+    settings = QSettings(ORGANIZATION, APPLICATION)
+    theme = str(settings.value(KEY_THEME, "dark"))
+    return theme if theme in ("dark", "light") else "dark"
+
+
+def save_theme(theme: str) -> None:
+    """Enregistre le thème choisi (« dark » ou « light »)."""
+    settings = QSettings(ORGANIZATION, APPLICATION)
+    settings.setValue(KEY_THEME, theme if theme in ("dark", "light") else "dark")
+
+
 class SettingsView(QWidget):
     """Réglages par défaut appliqués aux prochains plans générés."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.theme_callback = None  # branché par MainWindow (apply_theme)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 22)
         layout.setSpacing(18)
@@ -104,6 +119,27 @@ class SettingsView(QWidget):
         form.addLayout(buttons)
 
         card.root.addLayout(form)
+
+        appearance = Card("Apparence", "gear")
+        layout.addWidget(appearance)
+        theme_row = QHBoxLayout()
+        theme_row.setSpacing(12)
+        theme_row.addWidget(QLabel("Thème de l'interface :"))
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItem("Sombre", "dark")
+        self.theme_combo.addItem("Clair", "light")
+        self.theme_combo.setCurrentIndex(1 if load_theme() == "light" else 0)
+        theme_row.addWidget(self.theme_combo)
+        theme_row.addStretch(1)
+        appearance.root.addLayout(theme_row)
+        theme_note = QLabel(
+            "Le thème clair utilise une palette claire complète ; le logo "
+            "de la barre latérale s'adapte automatiquement (version sombre "
+            "ou claire selon le thème)."
+        )
+        theme_note.setObjectName("HintLabel")
+        theme_note.setWordWrap(True)
+        appearance.root.addWidget(theme_note)
         layout.addStretch(1)
 
     @staticmethod
@@ -120,4 +156,8 @@ class SettingsView(QWidget):
     def _save(self) -> None:
         strategy = GatewayStrategy(self.strategy_combo.currentData())
         save_defaults(strategy, self.count_checkbox.isChecked())
+        theme = str(self.theme_combo.currentData())
+        save_theme(theme)
+        if self.theme_callback is not None:
+            self.theme_callback(theme)
         self.saved_label.show()

@@ -58,10 +58,33 @@ _KIND_COLOR = {
 _DEVICE_W = 132.0
 _DEVICE_H = 68.0
 _IP_EDIT_STYLE = "QLineEdit { padding: 1px 4px; font-size: 11px; }"
-_SPIN_STYLE = (
-    "QSpinBox { background-color: #0B1D37; color: #DCE7F5; font-size: 11px;"
-    " border: 1px solid #22436B; border-radius: 6px; padding: 1px 4px; }"
-)
+# Palettes du canevas selon le thème de l'interface.
+_PALETTES = {
+    "dark": {
+        "scene_bg": "#0B1D37", "grid": "#16283F", "box": "#11283F",
+        "box_sel": "#173354", "name": "#E6EEF8", "kind": "#8FA6C3",
+        "hint": "#5A7CA3", "link": "#7FA8D0", "link_sel": "#2E96F0",
+        "label": "#A9BED6", "preview": "#2E96F0", "export_bg": "#0B1D37",
+        "spin_bg": "#0B1D37", "spin_fg": "#DCE7F5", "spin_border": "#22436B",
+    },
+    "light": {
+        "scene_bg": "#EAF1F8", "grid": "#D3E0EE", "box": "#FFFFFF",
+        "box_sel": "#E3EEFA", "name": "#17293F", "kind": "#647B94",
+        "hint": "#7C93AC", "link": "#5B84AD", "link_sel": "#1F86E0",
+        "label": "#4A719C", "preview": "#1F86E0", "export_bg": "#EAF1F8",
+        "spin_bg": "#FFFFFF", "spin_fg": "#17293F", "spin_border": "#C3D2E4",
+    },
+}
+
+
+def _spin_style(pal: dict) -> str:
+    """Style des champs VLAN du panneau, selon la palette du thème."""
+    return (
+        "QSpinBox { background-color: " + pal["spin_bg"]
+        + "; color: " + pal["spin_fg"] + "; font-size: 11px;"
+        " border: 1px solid " + pal["spin_border"]
+        + "; border-radius: 6px; padding: 1px 4px; }"
+    )
 
 
 class _DesignerScene(QGraphicsScene):
@@ -71,7 +94,8 @@ class _DesignerScene(QGraphicsScene):
 
     def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
         super().drawBackground(painter, rect)
-        painter.setPen(QColor("#16283F"))
+        grid = self.page._pal["grid"] if self.page is not None else "#16283F"
+        painter.setPen(QColor(grid))
         step = 40.0
         left = int(rect.left() // step * step)
         top = int(rect.top() // step * step)
@@ -110,11 +134,11 @@ class _DeviceItem(QGraphicsObject):
         name_font.setPixelSize(13)
         name_font.setBold(True)
         self._name_item.setFont(name_font)
-        self._name_item.setBrush(QColor("#E6EEF8"))
+        self._name_item.setBrush(QColor(self._page._pal["name"]))
         kind_font = QFont()
         kind_font.setPixelSize(10)
         self._kind_item.setFont(kind_font)
-        self._kind_item.setBrush(QColor("#8FA6C3"))
+        self._kind_item.setBrush(QColor(self._page._pal["kind"]))
         self.refresh()
 
     def refresh(self) -> None:
@@ -148,7 +172,8 @@ class _DeviceItem(QGraphicsObject):
         path = QPainterPath()
         path.addRoundedRect(-_DEVICE_W / 2, -_DEVICE_H / 2, _DEVICE_W, _DEVICE_H, 10, 10)
         color = _KIND_COLOR[self.device.kind]
-        painter.setBrush(QColor("#173354" if self.isSelected() else "#11283F"))
+        pal = self._page._pal
+        painter.setBrush(QColor(pal["box_sel"] if self.isSelected() else pal["box"]))
         painter.setPen(QPen(QColor(color), 3 if self.isSelected() else 2))
         painter.drawPath(path)
         if self.isSelected():
@@ -199,7 +224,7 @@ class _LinkItem(QGraphicsLineItem):
         font = QFont()
         font.setPixelSize(10)
         self._label.setFont(font)
-        self._label.setBrush(QColor("#A9BED6"))
+        self._label.setBrush(QColor(page._pal["label"]))
         self.update_geometry()
 
     def update_geometry(self) -> None:
@@ -221,10 +246,11 @@ class _LinkItem(QGraphicsLineItem):
         )
 
     def paint(self, painter: QPainter, option, widget=None) -> None:  # noqa: N802
+        pal = self._page._pal
         if self.isSelected():
-            painter.setPen(QPen(QColor("#2E96F0"), 3))
+            painter.setPen(QPen(QColor(pal["link_sel"]), 3))
         else:
-            painter.setPen(QPen(QColor("#7FA8D0"), 2))
+            painter.setPen(QPen(QColor(pal["link"]), 2))
         painter.drawLine(self.line())
 
 
@@ -233,6 +259,7 @@ class TopologyDesignerView(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._theme = "dark"
         self._topology = Topology()
         self._items: dict[int, _DeviceItem] = {}
         self._link_items: list[_LinkItem] = []
@@ -282,6 +309,22 @@ class TopologyDesignerView(QWidget):
         layout.addLayout(body, stretch=1)
 
     # -- construction ---------------------------------------------------------
+
+    @property
+    def _pal(self) -> dict:
+        """Palette de couleurs du canevas selon le thème courant."""
+        return _PALETTES.get(self._theme, _PALETTES["dark"])
+
+    def set_theme(self, theme: str) -> None:
+        """Bascule la palette du canevas (fond, cases, textes, liens)."""
+        self._theme = theme
+        pal = self._pal
+        self._scene.setBackgroundBrush(QColor(pal["scene_bg"]))
+        self._empty_hint.setBrush(QColor(pal["hint"]))
+        pen = QPen(QColor(pal["preview"]), 2)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        self._preview.setPen(pen)
+        self._rebuild()
 
     def _palette_card(self) -> Card:
         card = Card("Équipements", "plus")
@@ -333,7 +376,7 @@ class TopologyDesignerView(QWidget):
         card = Card("Schéma réseau", "topology")
         self._scene = _DesignerScene(-800, -450, 1600, 900)
         self._scene.page = self
-        self._scene.setBackgroundBrush(QColor("#0B1D37"))
+        self._scene.setBackgroundBrush(QColor(self._pal["scene_bg"]))
         self._scene.selectionChanged.connect(self._on_selection_changed)
 
         self._empty_hint = QGraphicsSimpleTextItem(
@@ -342,13 +385,13 @@ class TopologyDesignerView(QWidget):
         hint_font = QFont()
         hint_font.setPixelSize(15)
         self._empty_hint.setFont(hint_font)
-        self._empty_hint.setBrush(QColor("#5A7CA3"))
+        self._empty_hint.setBrush(QColor(self._pal["hint"]))
         hint_rect = self._empty_hint.boundingRect()
         self._empty_hint.setPos(-hint_rect.width() / 2, -10)
         self._scene.addItem(self._empty_hint)
 
         self._preview = QGraphicsLineItem()
-        preview_pen = QPen(QColor("#2E96F0"), 2)
+        preview_pen = QPen(QColor(self._pal["preview"]), 2)
         preview_pen.setStyle(Qt.PenStyle.DashLine)
         self._preview.setPen(preview_pen)
         self._preview.setVisible(False)
@@ -553,7 +596,7 @@ class TopologyDesignerView(QWidget):
         image = QImage(
             int(rect.width() * scale), int(rect.height() * scale), QImage.Format.Format_ARGB32
         )
-        image.fill(QColor("#0B1D37"))
+        image.fill(QColor(self._pal["export_bg"]))
         painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.scale(scale, scale)
@@ -668,7 +711,7 @@ class TopologyDesignerView(QWidget):
             vlan_spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             vlan_spin.setSpecialValueText("Aucun")
             vlan_spin.setValue(iface.vlan_id or 0)
-            vlan_spin.setStyleSheet(_SPIN_STYLE)
+            vlan_spin.setStyleSheet(_spin_style(self._pal))
             vlan_spin.valueChanged.connect(
                 lambda value, d=device.id, n=iface.name: self._on_vlan_changed(d, n, value)
             )

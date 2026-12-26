@@ -36,7 +36,10 @@ from services.config_routing import all_configs
 from ui import icons
 from ui.components.cards import Card, error_label, icon_label
 
-_LEVEL_COLOR = {"ok": "#2CD566", "warn": "#F5A623", "error": "#F87171"}
+_LEVEL_COLORS = {
+    "dark": {"ok": "#2CD566", "warn": "#F5A623", "error": "#F87171", "text": "#DCE7F5"},
+    "light": {"ok": "#1FA84F", "warn": "#C77400", "error": "#D93B3B", "text": "#17293F"},
+}
 
 
 class RoutingView(QWidget):
@@ -46,6 +49,7 @@ class RoutingView(QWidget):
         super().__init__(parent)
         self._repo = None
         self._project_id: int | None = None
+        self._theme = "dark"
         self._data = RoutingData()
         self._topology_fn = None
         self._entries = []
@@ -207,6 +211,11 @@ class RoutingView(QWidget):
             self._repo.adopt_routing(project_id)
         self._project_id = project_id
 
+    def set_theme(self, theme: str) -> None:
+        """Couleurs des statuts adaptées au thème (contraste)."""
+        self._theme = theme
+        self._rebuild_tables()
+
     def routing_data(self) -> RoutingData:
         return self._data
 
@@ -261,6 +270,7 @@ class RoutingView(QWidget):
         self._rebuild_tables()
 
     def _rebuild_tables(self) -> None:
+        colors = _LEVEL_COLORS.get(self._theme, _LEVEL_COLORS["dark"])
         router_id = self.selected_router_id()
         self._routes_table.setRowCount(0)
         self._reach_table.setRowCount(0)
@@ -289,7 +299,7 @@ class RoutingView(QWidget):
                     # par cellule garantit le code couleur du statut.
                     label = QLabel(value)
                     label.setStyleSheet(
-                        f"color: {_LEVEL_COLOR.get(entry.level, '#DCE7F5')};"
+                        f"color: {colors.get(entry.level, colors['text'])};"
                     )
                     self._routes_table.setCellWidget(row, column, label)
                 else:
@@ -300,7 +310,7 @@ class RoutingView(QWidget):
             row = self._reach_table.rowCount()
             self._reach_table.insertRow(row)
             self._reach_table.setItem(row, 0, QTableWidgetItem(str(network)))
-            color = "#F87171" if status == "Non joignable" else "#2CD566"
+            color = colors["error"] if status == "Non joignable" else colors["ok"]
             label = QLabel(status)
             label.setStyleSheet(f"color: {color};")
             self._reach_table.setCellWidget(row, 1, label)

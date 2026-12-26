@@ -44,7 +44,7 @@ from ui.calculator_ipv4 import CalculatorIPv4View
 from ui.calculator_ipv6 import CalculatorIPv6View
 from ui.network_planner_view import NetworkPlannerView
 from ui.reports import ReportsView
-from ui.settings_view import SettingsView
+from ui.settings_view import SettingsView, load_theme
 from ui.subnetting_view import SubnettingView
 from ui.topology import TopologyView
 from ui.routing_view import RoutingView
@@ -54,6 +54,9 @@ from ui.vlsm_view import VLSMView
 APP_VERSION = "1.0.0"
 STYLESHEET = (
     Path(__file__).resolve().parent.parent / "assets" / "styles" / "app.qss"
+)
+STYLESHEET_LIGHT = (
+    Path(__file__).resolve().parent.parent / "assets" / "styles" / "app_light.qss"
 )
 
 # (clé interne, libellé affiché, icône) — ordre de la maquette.
@@ -87,11 +90,12 @@ PAGE_ORDER: tuple[str, ...] = (
 SETTINGS = QSettings("NockiDevTech", "IP Architect")
 
 
-def apply_stylesheet() -> None:
-    """Applique la feuille de style de l'application (une seule fois)."""
+def apply_stylesheet(theme: str = "dark") -> None:
+    """Applique la feuille de style (sombre par défaut, claire si demandé)."""
     app = QApplication.instance()
-    if app is not None and STYLESHEET.is_file():
-        app.setStyleSheet(STYLESHEET.read_text(encoding="utf-8"))
+    path = STYLESHEET_LIGHT if theme == "light" else STYLESHEET
+    if app is not None and path.is_file():
+        app.setStyleSheet(path.read_text(encoding="utf-8"))
 
 
 class MainWindow(QMainWindow):
@@ -105,7 +109,8 @@ class MainWindow(QMainWindow):
         self._conn = connect(db_path)
         self._repo = ProjectRepository(self._conn)
         self._current_project: NetworkProject | None = None
-        apply_stylesheet()
+        self._theme = load_theme()
+        apply_stylesheet(self._theme)
         self.setWindowTitle(f"IP Architect v{APP_VERSION}")
         self.setWindowIcon(icons.asset_qicon("app-icon.png"))
         self.setMinimumSize(1180, 760)
@@ -123,6 +128,8 @@ class MainWindow(QMainWindow):
         right.setSpacing(0)
         right.addWidget(self._top_bar())
         right.addWidget(self._pages(db_path), stretch=1)
+        if self._theme == "light":
+            self.apply_theme("light")
         main_layout.addLayout(right, stretch=1)
 
         # Restauration de la session AVANT le branchement des vues : le
@@ -143,7 +150,13 @@ class MainWindow(QMainWindow):
         layout.setSpacing(10)
 
         logo = QLabel()
-        logo.setPixmap(icons.asset_pixmap("app-icon.png", 92))
+        logo_name = (
+            "logo-light.png"
+            if getattr(self, "_theme", "dark") == "light"
+            else "app-icon.png"
+        )
+        logo.setPixmap(icons.asset_pixmap(logo_name, 92))
+        self._sidebar_logo = logo
         logo.setFixedSize(92, 92)
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo_row = QHBoxLayout()
@@ -322,6 +335,7 @@ class MainWindow(QMainWindow):
         self.reports_view = ReportsView()
         self.reports_view.set_repository(self._repo)
         self.settings_view = SettingsView()
+        self.settings_view.theme_callback = self.apply_theme
 
         views = {
             "dashboard": self.dashboard_view,
@@ -530,6 +544,27 @@ class MainWindow(QMainWindow):
     def _save_dialog(self, default_name: str, filters: str) -> str:
         path, _ = QFileDialog.getSaveFileName(self, "Exporter", default_name, filters)
         return path
+
+    def apply_theme(self, theme: str) -> None:
+        """Applique un thème (« dark »/« light ») à toute la fenêtre.
+
+        Feuille de style, logo de la barre latérale (version adaptée) et
+        palettes des pages qui dessinent (concepteur, routage, topologie).
+        """
+        self._theme = theme
+        apply_stylesheet(theme)
+        logo = getattr(self, "_sidebar_logo", None)
+        if logo is not None:
+            logo_name = "logo-light.png" if theme == "light" else "app-icon.png"
+            logo.setPixmap(icons.asset_pixmap(logo_name, 92))
+        for view in (
+            getattr(self, "designer_view", None),
+            getattr(self, "routing_view", None),
+            getattr(self, "topology_view", None),
+        ):
+            setter = getattr(view, "set_theme", None)
+            if callable(setter):
+                setter(theme)
 
     def _export_pdf(self) -> None:
         plan = self._ensure_plan()

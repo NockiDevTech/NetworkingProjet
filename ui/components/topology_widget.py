@@ -35,8 +35,14 @@ class TopologyWidget(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._theme = "dark"
         self._items: tuple[TopologyItem, ...] = ()
         self.setMinimumHeight(TOP_AREA + BOX_HEIGHT)
+
+    def set_theme(self, theme: str) -> None:
+        """Textes du schéma en clair (thème sombre) ou sombre (thème clair)."""
+        self._theme = theme
+        self.update()
 
     def set_subnets(self, items: list[TopologyItem] | tuple[TopologyItem, ...]) -> None:
         self._items = tuple(items)
@@ -150,7 +156,7 @@ class TopologyWidget(QWidget):
         painter.drawPixmap(monitor_x, int(box.top() - 13), monitor)
 
         scale = max(0.82, min(1.1, self.width() / 1150))
-        painter.setPen(QColor("#FFFFFF"))
+        painter.setPen(QColor("#FFFFFF" if self._theme == "dark" else "#17293F"))
         name_font = QFont(painter.font())
         name_font.setBold(True)
         name_font.setPixelSize(max(12, int(15.5 * scale)))
@@ -161,7 +167,7 @@ class TopologyWidget(QWidget):
             item.name,
         )
 
-        painter.setPen(QColor("#D7E3F2"))
+        painter.setPen(QColor("#D7E3F2" if self._theme == "dark" else "#4A6076"))
         detail_font = QFont(painter.font())
         detail_font.setBold(False)
         detail_font.setPixelSize(max(11, int(13.5 * scale)))
