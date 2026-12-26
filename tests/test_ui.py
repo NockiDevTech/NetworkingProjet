@@ -636,3 +636,35 @@ def test_theme_toggle_and_persistence(window, qapp):
     assert load_theme() == "light"
     save_theme("dark")
     apply_stylesheet(load_theme())
+
+
+# -- Format compact partageable (.ipa) -----------------------------------------------
+
+
+def test_compact_import_end_to_end(window, tmp_path):
+    from models.project import example_project
+    from models.routing import RoutingData
+    from models.topology import DeviceKind, Topology
+    from services.project_compact import save_compact_project
+
+    _fresh_routing(window)
+    topo = Topology()
+    router = topo.add_device(DeviceKind.ROUTER)
+    server = topo.add_device(DeviceKind.SERVER)
+    topo.connect(router.id, "GigabitEthernet0/0", server.id, "Ethernet0")
+    topo.device(router.id).interfaces[0].ip = "192.168.10.1/24"
+    routing = RoutingData()
+    routing.add_route(router.id, "192.168.30.0/24", "192.168.10.2")
+
+    path = tmp_path / "projet-ami.ipa"
+    save_compact_project(example_project(), topo, routing, path)
+
+    new_id = window.import_project_file(path)
+    assert new_id
+    assert window._current_project.name == example_project().name
+    # Le schéma et les routes importés sont chargés dans les pages
+    assert len(window.designer_view.topology().devices) == 2
+    iface = window.designer_view.topology().device(router.id).interfaces[0]
+    assert iface.ip == "192.168.10.1/24"
+    routes = window.routing_view.routing_data().routes
+    assert [r.destination for r in routes] == ["192.168.30.0/24"]

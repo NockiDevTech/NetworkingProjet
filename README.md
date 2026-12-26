@@ -76,7 +76,10 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
   (aucune donnée fictive) : à vous de saisir vos réseaux et vos projets.
 - **Exports** (menu « Exporter ») : rapport PDF, tableau Excel, données CSV,
   configuration Cisco IOS (routeur « router-on-a-stick » + pools DHCP),
-  projet JSON portable (export/import), image PNG de la topologie.
+  projet JSON portable (export/import), **projet compact partageable
+  (.ipa)** — plan, schéma du concepteur et routes de routage en un seul
+  fichier JSON compressé (gzip), à envoyer à un ami qui l'importe via
+  « Ouvrir un projet (JSON ou .ipa) », image PNG de la topologie.
 - **Détail des calculs (mode apprentissage)** : dans chaque page, un
   panneau dépliable « Voir le détail du calcul » montre les étapes
   effectuées en coulisse — conversion binaire octet par octet, opérations

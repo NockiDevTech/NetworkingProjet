@@ -37,6 +37,7 @@ from services.config_cisco import generate_cisco_config
 from services.export_csv import export_plan_csv
 from services.export_excel import export_plan_excel
 from services.export_pdf import export_plan_pdf
+from services.project_compact import EXTENSION, load_compact_project, save_compact_project
 from services.project_json import load_project_json, save_project_json
 from ui import icons
 from ui.dashboard import DashboardView
@@ -306,8 +307,9 @@ class MainWindow(QMainWindow):
             ("Données CSV (plan)", self._export_csv),
             ("Configuration Cisco IOS (.txt)", self._export_cisco),
             ("Projet JSON (archive)", self._export_project_json),
+            ("Projet compact partageable (.ipa)", self._export_compact),
             ("—", None),
-            ("Ouvrir un projet JSON…", self._import_project_json),
+            ("Ouvrir un projet (JSON ou .ipa)…", self._import_project_json),
         ):
             action = menu.addAction(label_text)
             if handler is not None:
@@ -631,20 +633,57 @@ class MainWindow(QMainWindow):
             save_project_json(project, path)
             self._repo.record_history("Export JSON", path, self._current_id)
 
+    def _export_compact(self) -> None:
+        """Exporte le projet complet (plan + schéma + routes) en .ipa."""
+        project = self.planner_view.project or self._current_project
+        if project is None:
+            QMessageBox.warning(
+                self, "Export compact",
+                "Aucun projet à exporter : générez d'abord un plan "
+                "dans le Network Planner.",
+            )
+            return
+        path = self._save_dialog(
+            "projet.ipa", "Projet compact IP Architect (*.ipa)"
+        )
+        if path:
+            save_compact_project(
+                project,
+                self.designer_view.topology(),
+                self.routing_view.routing_data(),
+                path,
+            )
+            self._repo.record_history("Export compact", path, self._current_id)
+
+    def import_project_file(self, path: str | Path) -> int:
+        """Importe un projet (.json ou .ipa compact) ; retourne son id."""
+        if str(path).lower().endswith(EXTENSION):
+            bundle = load_compact_project(path)
+            new_id = self._repo.save(bundle.project)
+            if bundle.topology is not None:
+                self._repo.save_topology(new_id, bundle.topology.to_dict())
+            if bundle.routing is not None:
+                self._repo.save_routing(new_id, bundle.routing.to_dict())
+            self._open_project(bundle.project, new_id)
+            self._repo.record_history("Import compact", str(path), new_id)
+            return new_id
+        project = load_project_json(path)
+        new_id = self._repo.save(project)
+        self._open_project(project, new_id)
+        self._repo.record_history("Import JSON", str(path), new_id)
+        return new_id
+
     def _import_project_json(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Ouvrir un projet JSON", "", "JSON (*.json)"
+            self, "Ouvrir un projet", "",
+            "Projets IP Architect (*.json *.ipa);;JSON (*.json);;Compact (*.ipa)",
         )
         if not path:
             return
         try:
-            project = load_project_json(path)
+            self.import_project_file(path)
         except (OSError, ValueError) as error:
-            QMessageBox.warning(self, "Import JSON", f"Lecture impossible : {error}")
-            return
-        new_id = self._repo.save(project)
-        self._open_project(project, new_id)
-        self._repo.record_history("Import JSON", path, new_id)
+            QMessageBox.warning(self, "Import", f"Lecture impossible : {error}")
 
     # -- fenêtre ---------------------------------------------------------------
     def resizeEvent(self, event) -> None:  # noqa: N802 (API Qt)
