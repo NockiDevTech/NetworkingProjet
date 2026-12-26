@@ -107,7 +107,7 @@ class MainWindow(QMainWindow):
         self._current_project: NetworkProject | None = None
         apply_stylesheet()
         self.setWindowTitle(f"IP Architect v{APP_VERSION}")
-        self.setWindowIcon(icons.qicon("share", "#2E9BE0", 32))
+        self.setWindowIcon(icons.asset_qicon("app-icon.png"))
         self.setMinimumSize(1180, 760)
         self.current_plan: AddressPlan | None = None
 
@@ -143,7 +143,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(10)
 
         logo = QLabel()
-        logo.setPixmap(icons.pixmap("logo", 92, "#1E9BD8"))
+        logo.setPixmap(icons.asset_pixmap("app-icon.png", 92))
         logo.setFixedSize(92, 92)
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo_row = QHBoxLayout()

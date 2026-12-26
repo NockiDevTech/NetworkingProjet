@@ -120,9 +120,10 @@ class _DeviceItem(QGraphicsObject):
     def refresh(self) -> None:
         """Repositionne icône et textes (nom/type à jour)."""
         color = _KIND_COLOR[self.device.kind]
-        self._icon_item.setPixmap(icons.pixmap(_KIND_ICON[self.device.kind], 26, color))
+        # Icônes d'équipements en couleurs d'origine (SVG détaillés)
+        self._icon_item.setPixmap(icons.pixmap(_KIND_ICON[self.device.kind], 30))
         icon_rect = self._icon_item.boundingRect()
-        self._icon_item.setPos(-icon_rect.width() / 2, -_DEVICE_H / 2 + 5)
+        self._icon_item.setPos(-icon_rect.width() / 2, -_DEVICE_H / 2 + 3)
         self._name_item.setText(self.device.name)
         name_rect = self._name_item.boundingRect()
         self._name_item.setPos(-name_rect.width() / 2, 4)
@@ -289,7 +290,7 @@ class TopologyDesignerView(QWidget):
         for kind in DeviceKind:
             button = QPushButton(f"{kind.value}")
             button.setObjectName("OutlineButton")
-            button.setIcon(icons.qicon(_KIND_ICON[kind], _KIND_COLOR[kind], 18))
+            button.setIcon(icons.qicon(_KIND_ICON[kind], None, 18))
             button.clicked.connect(
                 lambda _checked=False, k=kind: self.add_device(k)
             )

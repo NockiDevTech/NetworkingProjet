@@ -10,7 +10,7 @@ nouveau fichier dans ``assets/icons/``.
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray
+from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
@@ -76,6 +76,22 @@ def pixmap(name: str, size: int = 22, color: str | None = None) -> QPixmap:
 def qicon(name: str, color: str | None = None, size: int = 22) -> QIcon:
     """QIcon prêt à poser sur un bouton."""
     return QIcon(pixmap(name, size, color))
+
+
+def asset_pixmap(name: str, size: int) -> QPixmap:
+    """Pixmap d'une image de ``assets/`` (ex. app-icon.png), mise à l'échelle."""
+    pixmap = QPixmap(str(ICONS_DIR.parent / name))
+    if pixmap.isNull():
+        return QPixmap(size, size)
+    return pixmap.scaled(
+        size, size, Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+
+
+def asset_qicon(name: str) -> QIcon:
+    """QIcon depuis une image de ``assets/`` (ex. app-icon.png, fenêtre)."""
+    return QIcon(str(ICONS_DIR.parent / name))
 
 
 @lru_cache(maxsize=64)
