@@ -252,6 +252,24 @@ if QApplication is not None:
         actions = [entry.action for entry in main_window._repo.history()]
         assert "Enregistrement" in actions
 
+    def test_address_map_hover_no_error(main_window):
+        # Régression Windows : globalPosition() est un QPointF (Qt6) alors
+        # que QToolTip.showText exige un QPoint — le survol ne doit rien lever.
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        widget = main_window.planner_view.address_map
+        widget.resize(800, 60)
+        event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(10, 10),
+            QPointF(10, 10),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        widget.mouseMoveEvent(event)  # ne doit pas lever TypeError
+
     def test_reports_history_visible(main_window):
         main_window.reports_view.refresh_history()
         assert main_window.reports_view.history_list.count() >= 1

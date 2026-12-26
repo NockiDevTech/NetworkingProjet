@@ -128,6 +128,6 @@ class AddressMapWidget(QWidget):
         fraction = (event.position().x() - rect.x()) / rect.width()
         for start, size, _color, tip in self._segments():
             if start <= fraction < start + size:
-                QToolTip.showText(event.globalPosition(), tip, self)
+                QToolTip.showText(event.globalPosition().toPoint(), tip, self)
                 return
         QToolTip.hideText()
