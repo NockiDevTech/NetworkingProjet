@@ -4,8 +4,9 @@ from ipaddress import IPv4Network
 
 import pytest
 
-from core.flsm import flsm_by_count, flsm_by_hosts
+from core.flsm import flsm_by_count, flsm_by_hosts, flsm_for_departments
 from core.validation import CapacityError, ValidationError
+from models.department import Department
 from models.plan import GatewayStrategy
 
 PARENT = IPv4Network("192.168.10.0/24")
@@ -67,3 +68,26 @@ def test_valeurs_invalides(value):
         flsm_by_count(PARENT, value)
     with pytest.raises(ValidationError):
         flsm_by_hosts(PARENT, value)
+
+
+def test_flsm_pour_departements():
+    parent = IPv4Network("192.168.10.0/23")
+    plan = flsm_for_departments(parent, [Department("A", 100), Department("B", 10)])
+    assert [s.subnet.name for s in plan.subnets] == ["A", "B"]
+    assert [s.requested_hosts for s in plan.subnets] == [100, 10]
+    assert {s.subnet.network.prefixlen for s in plan.subnets} == {25}
+    assert str(plan.subnets[1].subnet.gateway) == "192.168.10.129"
+
+
+def test_flsm_departements_trop_nombreux_pour_la_taille():
+    # 5 départements de 60 hôtes dans un /24 : des blocs de 64 (/26) n'en
+    # donnent que 4 ; en portant à 8 blocs (/27), il ne resterait que
+    # 30 hôtes utilisables par bloc, moins que les 61 requis.
+    departments = [Department(f"D{i}", 60) for i in range(5)]
+    with pytest.raises(CapacityError):
+        flsm_for_departments(PARENT, departments)
+
+
+def test_flsm_departements_vides():
+    with pytest.raises(ValidationError):
+        flsm_for_departments(PARENT, [])

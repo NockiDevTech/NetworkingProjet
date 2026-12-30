@@ -2,3 +2,10 @@
 __pycache__/
 .pytest_cache/
 *.db
+
+# Base SQLite locale (Phase 5)
+data/
+
+# Build PyInstaller (Phase 6)
+build/
+dist/

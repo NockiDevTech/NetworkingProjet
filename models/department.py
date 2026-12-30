@@ -11,6 +11,7 @@ class Department:
     host_count: int
     vlan_id: int | None = None
     dhcp: bool = False
+    building: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -22,3 +23,7 @@ class Department:
             type(self.vlan_id) is not int or not 1 <= self.vlan_id <= 4094
         ):
             raise ValueError("L'identifiant de VLAN doit être compris entre 1 et 4094.")
+        if self.building is not None:
+            if not self.building.strip():
+                raise ValueError("Le bâtiment du département est vide.")
+            object.__setattr__(self, "building", self.building.strip())
